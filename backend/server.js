@@ -3,6 +3,7 @@ import express from 'express';
 import cors from 'cors';
 import pinoHttp from 'pino-http';
 import logger from './config/logger.js';
+import connectDB from './config/db.js';
 import healthRoutes from './routes/healthRoutes.js';
 import { notFound, errorHandler } from './middleware/errorHandler.js';
 
@@ -18,6 +19,16 @@ app.use('/health', healthRoutes);
 app.use(notFound);
 app.use(errorHandler);
 
-app.listen(PORT, () => {
-  logger.info(`Server running on port ${PORT}`);
-});
+const startServer = async () => {
+  try {
+    await connectDB();
+    app.listen(PORT, () => {
+      logger.info(`Server running on port ${PORT}`);
+    });
+  } catch (error) {
+    logger.error({ err: { name: error.name, message: error.message } }, 'Failed to start server');
+    process.exit(1);
+  }
+};
+
+startServer();
