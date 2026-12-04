@@ -6,6 +6,7 @@ import pinoHttp from 'pino-http';
 import logger from './config/logger.js';
 import connectDB from './config/db.js';
 import healthRoutes from './routes/healthRoutes.js';
+import authRoutes from './routes/authRoutes.js'; // <--- YEH NAYI LINE ADD HUI HAI
 import { notFound, errorHandler } from './middleware/errorHandler.js';
 
 const app = express();
@@ -16,6 +17,7 @@ app.use(express.json());
 app.use(pinoHttp({ logger }));
 
 app.use('/health', healthRoutes);
+app.use('/api/auth', authRoutes); // <--- YEH NAYI LINE ADD HUI HAI
 
 app.use(notFound);
 app.use(errorHandler);
