@@ -53,9 +53,9 @@ const Signup = async (req, res, next) => {
   try {
     const { name, email, password } = req.body;
 
-    if (!name || !email || !password) {
+    if (typeof password !== 'string') {
       res.status(400);
-      throw new Error("All fields are required");
+      throw new Error("Password must be a string");
     }
 
     if (password.length < 8) {
@@ -63,9 +63,9 @@ const Signup = async (req, res, next) => {
       throw new Error("Password must be at least 8 characters long");
     }
 
-    if (password.length > 72) {
+    if (Buffer.byteLength(password, 'utf8') > 72) {
       res.status(400);
-      throw new Error("Password cannot be longer than 72 characters");
+      throw new Error("Password cannot be longer than 72 bytes");
     }
 
     const user = await User.findOne({ email });

@@ -42,13 +42,15 @@ const updateNote = async (req, res, next) => {
     }
 
     if (note.user.toString() !== req.user.id) {
-      res.status(401);
+      res.status(403);
       throw new Error('User not authorized to update this note');
     }
 
+    const { title, content } = req.body;
+    
     const updatedNote = await Note.findByIdAndUpdate(
       req.params.id,
-      req.body,
+      { title, content },
       { new: true, runValidators: true }
     );
 
@@ -68,7 +70,7 @@ const deleteNote = async (req, res, next) => {
     }
 
     if (note.user.toString() !== req.user.id) {
-      res.status(401);
+      res.status(403);
       throw new Error('User not authorized to delete this note');
     }
 
