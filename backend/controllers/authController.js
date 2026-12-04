@@ -1,0 +1,110 @@
+import User from "../models/User.js";
+import bcrypt from "bcryptjs";
+import jwt from "jsonwebtoken";
+import logger from "../config/logger.js";
+
+const Login = async (req, res, next) => {
+  try {
+    const { email, password } = req.body;
+
+    if (!email || !password) {
+      res.status(400);
+      throw new Error("Email and Password are required");
+    }
+
+    const user = await User.findOne({ email }).select('+password');
+
+    if (!user) {
+      res.status(404);
+      throw new Error("User not found");
+    }
+
+    const passwordMatch = await bcrypt.compare(password, user.password);
+
+    if (!passwordMatch) {
+      res.status(401);
+      throw new Error("Invalid Password");
+    }
+
+    const token = jwt.sign(
+      { id: user._id, email: user.email },
+      process.env.JWT_SECRET,
+      { expiresIn: "1d" }
+    );
+
+    logger.info(`User logged in: ${user.email}`);
+
+    return res.status(200).json({
+      status: "success",
+      message: "Login Successfully",
+      user: {
+        id: user._id,
+        name: user.name,
+        email: user.email,
+      },
+      token,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+const Signup = async (req, res, next) => {
+  try {
+    const { name, email, password } = req.body;
+
+    if (typeof password !== 'string') {
+      res.status(400);
+      throw new Error("Password must be a string");
+    }
+
+    if (password.length < 8) {
+      res.status(400);
+      throw new Error("Password must be at least 8 characters long");
+    }
+
+    if (Buffer.byteLength(password, 'utf8') > 72) {
+      res.status(400);
+      throw new Error("Password cannot be longer than 72 bytes");
+    }
+
+    const user = await User.findOne({ email });
+
+    if (user) {
+      res.status(400);
+      throw new Error("User already exists");
+    }
+
+    const passwordHashed = await bcrypt.hash(password, 10);
+
+    const newUser = await User.create({
+      name,
+      email,
+      password: passwordHashed,
+    });
+
+    logger.info(`New user registered: ${newUser.email}`);
+
+    return res.status(201).json({
+      status: "success",
+      message: "User Registered Successfully!",
+      user: {
+        id: newUser._id,
+        name: newUser.name,
+        email: newUser.email,
+      },
+    });
+  } catch (error) {
+    if (error.code === 11000) {
+      res.status(400);
+      return next(new Error("User already exists"));
+    }
+    
+    next(error); 
+  }
+};
+
+export default {
+  Login,
+  Signup,
+};
