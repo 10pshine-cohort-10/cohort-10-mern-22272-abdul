@@ -1,7 +1,7 @@
 import User from "../models/User.js";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
-import logger from "../config/logger.js"; 
+import logger from "../config/logger.js";
 
 const Login = async (req, res, next) => {
   try {
@@ -11,7 +11,6 @@ const Login = async (req, res, next) => {
       res.status(400);
       throw new Error("Email and Password are required");
     }
-
 
     const user = await User.findOne({ email }).select('+password');
 
@@ -50,7 +49,6 @@ const Login = async (req, res, next) => {
   }
 };
 
-
 const Signup = async (req, res, next) => {
   try {
     const { name, email, password } = req.body;
@@ -63,6 +61,11 @@ const Signup = async (req, res, next) => {
     if (password.length < 8) {
       res.status(400);
       throw new Error("Password must be at least 8 characters long");
+    }
+
+    if (password.length > 72) {
+      res.status(400);
+      throw new Error("Password cannot be longer than 72 characters");
     }
 
     const user = await User.findOne({ email });
@@ -92,6 +95,11 @@ const Signup = async (req, res, next) => {
       },
     });
   } catch (error) {
+    if (error.code === 11000) {
+      res.status(400);
+      return next(new Error("User already exists"));
+    }
+    
     next(error); 
   }
 };
