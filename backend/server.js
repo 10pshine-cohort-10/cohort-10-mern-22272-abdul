@@ -24,15 +24,22 @@ app.use('/api/notes', noteRoutes);
 app.use(errorMiddleware.notFound);
 app.use(errorMiddleware.errorHandler);
 
+
+try {
+  await connectDB();
+} catch (error) {
+  logger.error('Failed to connect to DB on startup');
+  process.exit(1);
+}
+
 const startServer = async () => {
   try {
     if (!process.env.JWT_SECRET) {
       logger.error('FATAL ERROR: JWT_SECRET is not defined in .env');
       process.exit(1);
     }
-
-    await connectDB();
-
+    
+  
     app.listen(PORT, (error) => {
       if (error) {
         logger.error(
@@ -50,4 +57,9 @@ const startServer = async () => {
   }
 };
 
-startServer();
+
+if (process.env.NODE_ENV !== 'test') {
+  startServer();
+}
+
+export default app;

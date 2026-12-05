@@ -49,11 +49,10 @@ const updateNote = async (req, res, next) => {
     const { title, content } = req.body;
     
     const updatedNote = await Note.findByIdAndUpdate(
-      req.params.id,
-      { title, content },
-      { new: true, runValidators: true }
-    );
-
+  req.params.id,
+  { title, content },
+  { returnDocument: 'after', runValidators: true } // <--- Fixed
+);
     res.status(200).json(updatedNote);
   } catch (error) {
     next(error);
