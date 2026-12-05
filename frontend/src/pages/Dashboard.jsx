@@ -1,0 +1,151 @@
+import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
+import api from '../services/api';
+import './Dashboard.css';
+
+const Dashboard = () => {
+  const [notes, setNotes] = useState([]);
+  const [title, setTitle] = useState('');
+  const [content, setContent] = useState('');
+  const [editId, setEditId] = useState(null); 
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  
+  const navigate = useNavigate();
+  const user = JSON.parse(localStorage.getItem('user'));
+
+  const fetchNotes = async () => {
+    try {
+      const res = await api.get('/notes');
+      setNotes(res.data);
+    } catch (error) {
+      if (error.response?.status === 401 || error.response?.status === 403) {
+        localStorage.removeItem('token');
+        navigate('/login');
+        window.location.reload();
+      } else {
+        alert("Failed to load notes. Please check your connection.");
+      }
+    }
+  };
+
+  useEffect(() => {
+    if (!localStorage.getItem('token')) {
+      navigate('/login');
+    } else {
+      fetchNotes();
+    }
+  }, [navigate]);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setIsSubmitting(true);
+    try {
+      if (editId) {
+        await api.put(`/notes/${editId}`, { title, content });
+      } else {
+        await api.post('/notes', { title, content });
+      }
+      setTitle('');
+      setContent('');
+      setEditId(null); 
+      fetchNotes(); 
+    } catch (error) {
+      alert(editId ? 'Failed to update note' : 'Failed to create note');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleEditClick = (note) => {
+    setEditId(note._id);
+    setTitle(note.title);
+    setContent(note.content);
+    window.scrollTo(0, 0); 
+  };
+
+  const handleCancelEdit = () => {
+    setEditId(null);
+    setTitle('');
+    setContent('');
+  };
+
+  const handleDelete = async (id) => {
+    if(!window.confirm("Kya aap waqai yeh note delete karna chahte hain?")) return;
+    try {
+      await api.delete(`/notes/${id}`);
+      if (editId === id) {
+        handleCancelEdit();
+      }
+      fetchNotes(); 
+    } catch (error) {
+      alert('Failed to delete note');
+    }
+  };
+
+  const handleLogout = () => {
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
+    navigate('/login');
+    window.location.reload();
+  };
+
+  return (
+    <div className="dashboard-container">
+      
+      <div className="dashboard-header">
+        <h2 className="dashboard-title">Welcome, {user?.name || 'User'}!</h2>
+        <button onClick={handleLogout} className="logout-btn">Logout</button>
+      </div>
+
+      <div className="form-container">
+        <h3 className="form-heading">
+          {editId ? 'Edit Note' : 'Create New Note'}
+        </h3>
+        
+        <form onSubmit={handleSubmit} className="note-form">
+          <input 
+            type="text" placeholder="Note Title" value={title} 
+            onChange={(e) => setTitle(e.target.value)} required className="form-input" 
+          />
+          <textarea 
+            placeholder="Write your note here..." value={content} 
+            onChange={(e) => setContent(e.target.value)} className="form-textarea" 
+          />
+          
+          <div className="button-group">
+            <button type="submit" disabled={isSubmitting} className={`submit-btn ${editId ? 'btn-warning' : 'btn-primary'}`}>
+              {isSubmitting ? 'Saving...' : (editId ? 'Update Note' : 'Save Note')}
+            </button>
+            
+            {editId && (
+              <button type="button" onClick={handleCancelEdit} className="submit-btn btn-secondary">
+                Cancel
+              </button>
+            )}
+          </div>
+        </form>
+      </div>
+
+      <h3 className="notes-heading">My Notes ({notes.length})</h3>
+      {notes.length === 0 ? (
+        <p className="no-notes-text">No notes found. Create your first note above!</p>
+      ) : (
+        <div className="notes-grid">
+          {notes.map((note) => (
+            <div key={note._id} className="note-card">
+              <h4 className="note-title">{note.title}</h4>
+              <p className="note-content">{note.content || "No content"}</p>
+              
+              <div className="action-buttons">
+                <button onClick={() => handleEditClick(note)} className="edit-btn">Edit</button>
+                <button onClick={() => handleDelete(note._id)} className="delete-btn">Delete</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default Dashboard;
