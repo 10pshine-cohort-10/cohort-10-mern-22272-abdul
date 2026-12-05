@@ -8,6 +8,7 @@ const Dashboard = () => {
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
   const [editId, setEditId] = useState(null); 
+  const [isSubmitting, setIsSubmitting] = useState(false);
   
   const navigate = useNavigate();
   const user = JSON.parse(localStorage.getItem('user'));
@@ -21,6 +22,8 @@ const Dashboard = () => {
         localStorage.removeItem('token');
         navigate('/login');
         window.location.reload();
+      } else {
+        alert("Failed to load notes. Please check your connection.");
       }
     }
   };
@@ -35,6 +38,7 @@ const Dashboard = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setIsSubmitting(true);
     try {
       if (editId) {
         await api.put(`/notes/${editId}`, { title, content });
@@ -47,6 +51,8 @@ const Dashboard = () => {
       fetchNotes(); 
     } catch (error) {
       alert(editId ? 'Failed to update note' : 'Failed to create note');
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -67,6 +73,9 @@ const Dashboard = () => {
     if(!window.confirm("Kya aap waqai yeh note delete karna chahte hain?")) return;
     try {
       await api.delete(`/notes/${id}`);
+      if (editId === id) {
+        handleCancelEdit();
+      }
       fetchNotes(); 
     } catch (error) {
       alert('Failed to delete note');
@@ -104,8 +113,8 @@ const Dashboard = () => {
           />
           
           <div className="button-group">
-            <button type="submit" className={`submit-btn ${editId ? 'btn-warning' : 'btn-primary'}`}>
-              {editId ? 'Update Note' : 'Save Note'}
+            <button type="submit" disabled={isSubmitting} className={`submit-btn ${editId ? 'btn-warning' : 'btn-primary'}`}>
+              {isSubmitting ? 'Saving...' : (editId ? 'Update Note' : 'Save Note')}
             </button>
             
             {editId && (

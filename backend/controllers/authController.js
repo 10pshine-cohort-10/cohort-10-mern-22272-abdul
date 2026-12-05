@@ -7,23 +7,25 @@ const Login = async (req, res, next) => {
   try {
     const { email, password } = req.body;
 
-    if (!email || !password) {
+  
+    if (typeof email !== 'string' || typeof password !== 'string' || !email || !password) {
       res.status(400);
-      throw new Error("Email and Password are required");
+      throw new Error("Email and Password must be valid strings");
     }
 
     const user = await User.findOne({ email }).select('+password');
 
+    
     if (!user) {
-      res.status(404);
-      throw new Error("User not found");
+      res.status(401);
+      throw new Error("Invalid email or password");
     }
 
     const passwordMatch = await bcrypt.compare(password, user.password);
 
     if (!passwordMatch) {
       res.status(401);
-      throw new Error("Invalid Password");
+      throw new Error("Invalid email or password");
     }
 
     const token = jwt.sign(
@@ -53,9 +55,10 @@ const Signup = async (req, res, next) => {
   try {
     const { name, email, password } = req.body;
 
-    if (typeof password !== 'string') {
+    
+    if (typeof email !== 'string' || typeof password !== 'string' || typeof name !== 'string') {
       res.status(400);
-      throw new Error("Password must be a string");
+      throw new Error("Name, Email, and Password must be strings");
     }
 
     if (password.length < 8) {
