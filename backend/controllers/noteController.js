@@ -1,0 +1,95 @@
+import Note from '../models/Note.js';
+import logger from '../config/logger.js';
+
+const getNotes = async (req, res, next) => {
+  try {
+    const notes = await Note.find({ user: req.user.id }).sort({ createdAt: -1 });
+    res.status(200).json(notes);
+  } catch (error) {
+    next(error);
+  }
+};
+
+const createNote = async (req, res, next) => {
+  try {
+    const { title, content } = req.body;
+
+    if (!title) {
+      res.status(400);
+      throw new Error('Title is required');
+    }
+
+    const note = await Note.create({
+      title,
+      content,
+      user: req.user.id,
+    });
+
+    logger.info(`Note created by user: ${req.user.email}`);
+    res.status(201).json(note);
+  } catch (error) {
+    next(error);
+  }
+};
+
+const updateNote = async (req, res, next) => {
+  try {
+    const note = await Note.findById(req.params.id);
+
+    if (!note) {
+      res.status(404);
+      throw new Error('Note not found');
+    }
+
+    if (note.user.toString() !== req.user.id) {
+      res.status(403);
+      throw new Error('User not authorized to update this note');
+    }
+
+    const { title, content } = req.body;
+    
+    const updatedNote = await Note.findByIdAndUpdate(
+      req.params.id,
+      { title, content },
+      { returnDocument: 'after', runValidators: true }
+    );
+
+    if (!updatedNote) {
+      res.status(404);
+      throw new Error('Note not found');
+    }
+
+    res.status(200).json(updatedNote);
+  } catch (error) {
+    next(error);
+  }
+};
+
+const deleteNote = async (req, res, next) => {
+  try {
+    const note = await Note.findById(req.params.id);
+
+    if (!note) {
+      res.status(404);
+      throw new Error('Note not found');
+    }
+
+    if (note.user.toString() !== req.user.id) {
+      res.status(403);
+      throw new Error('User not authorized to delete this note');
+    }
+
+    await note.deleteOne();
+    logger.info(`Note deleted by user: ${req.user.email}`);
+    res.status(200).json({ message: 'Note removed' });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export default {
+  getNotes,
+  createNote,
+  updateNote,
+  deleteNote,
+};
