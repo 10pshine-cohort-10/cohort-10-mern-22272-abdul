@@ -49,10 +49,16 @@ const updateNote = async (req, res, next) => {
     const { title, content } = req.body;
     
     const updatedNote = await Note.findByIdAndUpdate(
-  req.params.id,
-  { title, content },
-  { returnDocument: 'after', runValidators: true } // <--- Fixed
-);
+      req.params.id,
+      { title, content },
+      { returnDocument: 'after', runValidators: true }
+    );
+
+    if (!updatedNote) {
+      res.status(404);
+      throw new Error('Note not found');
+    }
+
     res.status(200).json(updatedNote);
   } catch (error) {
     next(error);
