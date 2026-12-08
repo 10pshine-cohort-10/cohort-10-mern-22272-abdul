@@ -7,6 +7,12 @@ const notFound = (req, res) => {
 const errorHandler = (err, req, res, next) => {
   let statusCode = res.statusCode !== 200 ? res.statusCode : (err.statusCode || 500);
   
+  
+  if (err.name === 'CastError' && err.kind === 'ObjectId') {
+    statusCode = 400;
+    err.message = 'Resource not found or invalid ID format';
+  }
+
   if (err.name === 'ValidationError') {
     statusCode = 400;
   }
