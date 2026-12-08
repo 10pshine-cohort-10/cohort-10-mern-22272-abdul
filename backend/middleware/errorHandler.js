@@ -6,7 +6,7 @@ export const notFound = (req, res) => {
 
 
 export const errorHandler = (err, req, res, next) => {
-  const statusCode = err.statusCode || err.status || 500;
+  const statusCode = res.statusCode !== 200 ? res.statusCode : (err.statusCode || 500);
   const isServerError = statusCode >= 500;
 
   
