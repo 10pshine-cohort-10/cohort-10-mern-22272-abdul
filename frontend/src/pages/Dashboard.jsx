@@ -78,7 +78,7 @@ const Dashboard = () => {
   };
 
   const handleDelete = async (id) => {
-    if(!window.confirm("Kya aap waqai yeh note delete karna chahte hain?")) return;
+    if(!window.confirm("Are you sure you want to delete this note?")) return;
     
   
     if (!/^[0-9a-fA-F]{24}$/.test(id)) {

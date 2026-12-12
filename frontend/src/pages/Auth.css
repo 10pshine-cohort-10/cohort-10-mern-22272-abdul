@@ -62,3 +62,30 @@
 .auth-link:hover {
   text-decoration: underline;
 }
+
+
+.notfound-container {
+  text-align: center;
+}
+
+.notfound-code {
+  font-size: 80px;
+  color: #007bff;
+  margin: 0;
+}
+
+.notfound-title {
+  margin-bottom: 15px;
+  color: #333;
+}
+
+.notfound-text {
+  color: #666;
+  margin-bottom: 25px;
+}
+
+.notfound-btn {
+  display: inline-block;
+  text-decoration: none;
+  padding: 12px 30px;
+}

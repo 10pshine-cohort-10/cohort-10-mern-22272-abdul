@@ -2,6 +2,7 @@ import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-d
 import Login from './pages/Login';
 import Signup from './pages/Signup';
 import Dashboard from './pages/Dashboard';
+import NotFound from './pages/NotFound'; 
 
 function App() {
   const token = localStorage.getItem('token');
@@ -13,6 +14,9 @@ function App() {
         <Route path="/login" element={<Login />} />
         <Route path="/signup" element={<Signup />} />
         <Route path="/dashboard" element={token ? <Dashboard /> : <Navigate to="/login" />} />
+        
+        
+        <Route path="*" element={<NotFound />} />
       </Routes>
     </Router>
   );
