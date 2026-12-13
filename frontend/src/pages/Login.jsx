@@ -6,6 +6,8 @@ import './Auth.css';
 const Login = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  
   const navigate = useNavigate();
 
   const handleLogin = async (e) => {
@@ -13,12 +15,12 @@ const Login = () => {
     try {
       const res = await api.post('/auth/login', { email, password });
       
-      
       const safeToken = String(res.data.token);
       const safeUser = JSON.stringify({
         id: String(res.data.user.id),
         name: String(res.data.user.name),
-        email: String(res.data.user.email)
+        email: String(res.data.user.email),
+        phone: res.data.user.phone ? String(res.data.user.phone) : ""
       });
 
       localStorage.setItem('token', safeToken);
@@ -35,11 +37,34 @@ const Login = () => {
   return (
     <div className="auth-container">
       <h2 className="auth-title">Login to Notes App</h2>
+      
       <form onSubmit={handleLogin} className="auth-form">
-        <input type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} required className="auth-input" />
-        <input type="password" placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} required className="auth-input" />
+        <input 
+          type="email" 
+          placeholder="Email" 
+          value={email} 
+          onChange={(e) => setEmail(e.target.value)} 
+          required 
+          className="auth-input" 
+        />
+        
+        <div className="password-wrapper">
+          <input 
+            type={showPassword ? "text" : "password"} 
+            placeholder="Password" 
+            value={password} 
+            onChange={(e) => setPassword(e.target.value)} 
+            required 
+            className="auth-input" 
+          />
+          <span className="eye-icon" onClick={() => setShowPassword(!showPassword)}>
+            {showPassword ? "👁️" : "👁️‍🗨️"}
+          </span>
+        </div>
+
         <button type="submit" className="auth-btn btn-blue">Login</button>
       </form>
+      
       <p className="auth-link-text">
         Don't have an account? <Link to="/signup" className="auth-link">Signup here</Link>
       </p>
