@@ -36,15 +36,9 @@ jobs:
           MONGODB_URI: mongodb://localhost:27017/notes-app-test
           MONGODB_URI_TEST: mongodb://localhost:27017/notes-app-test
 
-      
-      - name: Fix LCOV Paths for SonarCloud
-        run: |
-          sed -i 's|SF:controllers|SF:backend/controllers|g' backend/coverage/lcov.info
-          sed -i 's|SF:middleware|SF:backend/middleware|g' backend/coverage/lcov.info
-          sed -i 's|SF:models|SF:backend/models|g' backend/coverage/lcov.info
-          sed -i 's|SF:routes|SF:backend/routes|g' backend/coverage/lcov.info
-          sed -i 's|SF:config|SF:backend/config|g' backend/coverage/lcov.info
-          sed -i 's|SF:server.js|SF:backend/server.js|g' backend/coverage/lcov.info
+    
+      - name: Verify Coverage File
+        run: ls -la backend/coverage/lcov.info
 
       - name: SonarCloud Scan
         uses: SonarSource/sonarqube-scan-action@v3
