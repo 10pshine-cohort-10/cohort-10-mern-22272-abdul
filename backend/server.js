@@ -29,7 +29,8 @@ app.use(errorMiddleware.errorHandler);
 try {
   await connectDB();
 } catch (error) {
-  logger.error('Failed to connect to DB on startup');
+  
+  logger.error({ err: error }, 'Failed to connect to DB on startup');
   process.exit(1);
 }
 
@@ -48,7 +49,8 @@ const startServer = async () => {
         );
         
         mongoose.connection.close()
-          .catch((err) => logger.error('Error closing mongoose connection', err))
+          
+          .catch((err) => logger.error({ err }, 'Error closing mongoose connection'))
           .finally(() => process.exit(1));
           
         return;
@@ -62,7 +64,8 @@ const startServer = async () => {
 };
 
 if (process.env.NODE_ENV !== 'test') {
-  startServer().catch((err) => logger.error('Failed to start server', err));
+  
+  startServer().catch((err) => logger.error({ err }, 'Failed to start server'));
 }
 
 export default app;

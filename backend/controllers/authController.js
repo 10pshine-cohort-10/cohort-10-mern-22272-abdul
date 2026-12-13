@@ -7,14 +7,14 @@ const Login = async (req, res, next) => {
   try {
     const { email, password } = req.body;
 
-    
-    const safeEmail = String(email).trim();
-    const safePassword = String(password);
 
-    if (!safeEmail || !safePassword) {
+    if (typeof email !== 'string' || typeof password !== 'string' || !email.trim() || !password) {
       res.status(400);
-      throw new Error("Email and Password are required");
+      throw new Error("Email and Password must be valid strings");
     }
+
+    const safeEmail = email.trim();
+    const safePassword = password;
 
     const user = await User.findOne({ email: safeEmail }).select('+password');
 
@@ -57,10 +57,15 @@ const Signup = async (req, res, next) => {
   try {
     const { name, email, password } = req.body;
 
-    // FIX: String() aur trim() lagaya
-    const safeName = String(name).trim();
-    const safeEmail = String(email).trim();
-    const safePassword = String(password);
+  
+    if (typeof name !== 'string' || typeof email !== 'string' || typeof password !== 'string') {
+      res.status(400);
+      throw new Error("Name, Email, and Password must be valid strings");
+    }
+
+    const safeName = name.trim();
+    const safeEmail = email.trim();
+    const safePassword = password;
 
     if (!safeName || !safeEmail || !safePassword) {
       res.status(400);
