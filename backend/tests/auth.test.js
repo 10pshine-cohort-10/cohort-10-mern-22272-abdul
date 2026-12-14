@@ -7,22 +7,19 @@ chai.use(chaiHttp);
 const { expect } = chai;
 
 describe('Auth API Tests', () => {
-  
-
   before(async () => {
     await User.deleteMany({ email: 'test@example.com' });
   });
 
-  
   after(async () => {
     await User.deleteMany({ email: 'test@example.com' });
   });
-
 
   it('should register a new user successfully (Signup)', (done) => {
     const newUser = {
       name: 'Test User',
       email: 'test@example.com',
+      phone: '03001234567',
       password: 'password123'
     };
 
@@ -39,8 +36,9 @@ describe('Auth API Tests', () => {
 
   it('should not register a user with an existing email', (done) => {
     const duplicateUser = {
-      name: 'Test User 2',
-      email: 'test@example.com', 
+      name: 'Test Duplicate',
+      email: 'test@example.com',
+      phone: '03001234568',
       password: 'password123'
     };
 
@@ -54,7 +52,6 @@ describe('Auth API Tests', () => {
       });
   });
 
- 
   it('should login the user and return a token', (done) => {
     const loginData = {
       email: 'test@example.com',
@@ -66,7 +63,7 @@ describe('Auth API Tests', () => {
       .send(loginData)
       .end((err, res) => {
         expect(res).to.have.status(200);
-        expect(res.body).to.have.property('token'); 
+        expect(res.body).to.have.property('token');
         done();
       });
   });
@@ -86,5 +83,4 @@ describe('Auth API Tests', () => {
         done();
       });
   });
-
 });

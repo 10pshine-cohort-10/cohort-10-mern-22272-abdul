@@ -13,15 +13,20 @@ describe('Notes API Tests', () => {
 
   before(async () => {
     await User.deleteMany({ email: 'notes_test@example.com' });
-    
+
     await chai.request(app)
       .post('/api/auth/signup')
-      .send({ name: 'Notes Tester', email: 'notes_test@example.com', password: 'password123' });
+      .send({
+        name: 'Notes Tester',
+        email: 'notes_test@example.com',
+        phone: '03111234567',
+        password: 'password123'
+      });
 
     const res = await chai.request(app)
       .post('/api/auth/login')
       .send({ email: 'notes_test@example.com', password: 'password123' });
-      
+
     token = res.body.token;
   });
 
