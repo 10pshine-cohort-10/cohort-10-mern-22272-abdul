@@ -1,5 +1,8 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import ReactQuill from 'react-quill-new';
+import 'react-quill-new/dist/quill.snow.css';
+import DOMPurify from 'dompurify';
 import api from '../services/api';
 import './Dashboard.css';
 
@@ -7,9 +10,9 @@ const Dashboard = () => {
   const [notes, setNotes] = useState([]);
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
-  const [editId, setEditId] = useState(null); 
+  const [editId, setEditId] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  
+
   const navigate = useNavigate();
   const user = JSON.parse(localStorage.getItem('user'));
 
@@ -23,7 +26,7 @@ const Dashboard = () => {
         navigate('/login');
         window.location.reload();
       } else {
-        alert("Failed to load notes. Please check your connection.");
+        alert('Failed to load notes. Please check your connection.');
       }
     }
   };
@@ -32,23 +35,30 @@ const Dashboard = () => {
     if (!localStorage.getItem('token')) {
       navigate('/login');
     } else {
-      fetchNotes();
+      fetchNotes().catch(console.error);
     }
   }, [navigate]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setIsSubmitting(true);
+
+    if (editId && !/^[0-9a-fA-F]{24}$/.test(editId)) {
+      alert('Invalid Note ID');
+      setIsSubmitting(false);
+      return;
+    }
+
     try {
       if (editId) {
-        await api.put(`/notes/${editId}`, { title, content });
+        await api.put(`/notes/${encodeURIComponent(editId)}`, { title, content });
       } else {
         await api.post('/notes', { title, content });
       }
       setTitle('');
       setContent('');
-      setEditId(null); 
-      fetchNotes(); 
+      setEditId(null);
+      fetchNotes().catch(console.error);
     } catch (error) {
       alert(editId ? 'Failed to update note' : 'Failed to create note');
     } finally {
@@ -60,7 +70,7 @@ const Dashboard = () => {
     setEditId(note._id);
     setTitle(note.title);
     setContent(note.content);
-    window.scrollTo(0, 0); 
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleCancelEdit = () => {
@@ -70,13 +80,19 @@ const Dashboard = () => {
   };
 
   const handleDelete = async (id) => {
-    if(!window.confirm("Kya aap waqai yeh note delete karna chahte hain?")) return;
+    if (!window.confirm('Are you sure you want to delete this note?')) return;
+
+    if (!/^[0-9a-fA-F]{24}$/.test(id)) {
+      alert('Invalid Note ID');
+      return;
+    }
+
     try {
-      await api.delete(`/notes/${id}`);
+      await api.delete(`/notes/${encodeURIComponent(id)}`);
       if (editId === id) {
         handleCancelEdit();
       }
-      fetchNotes(); 
+      fetchNotes().catch(console.error);
     } catch (error) {
       alert('Failed to delete note');
     }
@@ -91,7 +107,6 @@ const Dashboard = () => {
 
   return (
     <div className="dashboard-container">
-      
       <div className="dashboard-header">
         <h2 className="dashboard-title">Welcome, {user?.name || 'User'}!</h2>
         <button onClick={handleLogout} className="logout-btn">Logout</button>
@@ -101,24 +116,40 @@ const Dashboard = () => {
         <h3 className="form-heading">
           {editId ? 'Edit Note' : 'Create New Note'}
         </h3>
-        
+
         <form onSubmit={handleSubmit} className="note-form">
-          <input 
-            type="text" placeholder="Note Title" value={title} 
-            onChange={(e) => setTitle(e.target.value)} required className="form-input" 
+          <input
+            type="text"
+            placeholder="Note Title"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            required
+            className="form-input"
           />
-          <textarea 
-            placeholder="Write your note here..." value={content} 
-            onChange={(e) => setContent(e.target.value)} className="form-textarea" 
+
+          <ReactQuill
+            theme="snow"
+            value={content}
+            onChange={setContent}
+            placeholder="Write your note here..."
+            className="quill-editor"
           />
-          
+
           <div className="button-group">
-            <button type="submit" disabled={isSubmitting} className={`submit-btn ${editId ? 'btn-warning' : 'btn-primary'}`}>
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className={`submit-btn ${editId ? 'btn-warning' : 'btn-primary'}`}
+            >
               {isSubmitting ? 'Saving...' : (editId ? 'Update Note' : 'Save Note')}
             </button>
-            
+
             {editId && (
-              <button type="button" onClick={handleCancelEdit} className="submit-btn btn-secondary">
+              <button
+                type="button"
+                onClick={handleCancelEdit}
+                className="submit-btn btn-secondary"
+              >
                 Cancel
               </button>
             )}
@@ -134,8 +165,12 @@ const Dashboard = () => {
           {notes.map((note) => (
             <div key={note._id} className="note-card">
               <h4 className="note-title">{note.title}</h4>
-              <p className="note-content">{note.content || "No content"}</p>
-              
+              <div
+                className="note-content"
+                dangerouslySetInnerHTML={{
+                  __html: DOMPurify.sanitize(note.content || 'No content'),
+                }}
+              />
               <div className="action-buttons">
                 <button onClick={() => handleEditClick(note)} className="edit-btn">Edit</button>
                 <button onClick={() => handleDelete(note._id)} className="delete-btn">Delete</button>

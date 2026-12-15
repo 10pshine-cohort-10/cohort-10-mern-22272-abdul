@@ -7,21 +7,22 @@ const Login = async (req, res, next) => {
   try {
     const { email, password } = req.body;
 
-  
-    if (typeof email !== 'string' || typeof password !== 'string' || !email || !password) {
+    if (typeof email !== 'string' || typeof password !== 'string' || !email.trim() || !password) {
       res.status(400);
       throw new Error("Email and Password must be valid strings");
     }
 
-    const user = await User.findOne({ email }).select('+password');
+    const safeEmail = email.trim();
+    const safePassword = password;
 
-    
+    const user = await User.findOne({ email: safeEmail }).select('+password');
+
     if (!user) {
       res.status(401);
       throw new Error("Invalid email or password");
     }
 
-    const passwordMatch = await bcrypt.compare(password, user.password);
+    const passwordMatch = await bcrypt.compare(safePassword, user.password);
 
     if (!passwordMatch) {
       res.status(401);
@@ -43,6 +44,7 @@ const Login = async (req, res, next) => {
         id: user._id,
         name: user.name,
         email: user.email,
+        phone: user.phone,
       },
       token,
     });
@@ -53,36 +55,59 @@ const Login = async (req, res, next) => {
 
 const Signup = async (req, res, next) => {
   try {
-    const { name, email, password } = req.body;
+    const { name, email, phone, password } = req.body;
 
-    
-    if (typeof email !== 'string' || typeof password !== 'string' || typeof name !== 'string') {
+    if (typeof name !== 'string' || typeof email !== 'string' || typeof phone !== 'string' || typeof password !== 'string') {
       res.status(400);
-      throw new Error("Name, Email, and Password must be strings");
+      throw new Error("Name, Email, Phone, and Password must be valid strings");
     }
 
-    if (password.length < 8) {
+    const safeName = name.trim();
+    const safeEmail = email.trim();
+    const safePhone = phone.trim();
+    const safePassword = password;
+
+    if (!safeName || !safeEmail || !safePhone || !safePassword) {
+      res.status(400);
+      throw new Error("All fields are required");
+    }
+
+    const nameRegex = /^[a-zA-Z\s]+$/;
+    if (!nameRegex.test(safeName)) {
+      res.status(400);
+      throw new Error("Name should only contain letters and spaces");
+    }
+
+    const phoneRegex = /^03[0-9]{9}$/;
+    if (!phoneRegex.test(safePhone)) {
+      res.status(400);
+      throw new Error("Please enter a valid 11-digit phone number starting with 03");
+    }
+
+    if (safePassword.length < 8) {
       res.status(400);
       throw new Error("Password must be at least 8 characters long");
     }
 
-    if (Buffer.byteLength(password, 'utf8') > 72) {
+    if (Buffer.byteLength(safePassword, 'utf8') > 72) {
       res.status(400);
       throw new Error("Password cannot be longer than 72 bytes");
     }
 
-    const user = await User.findOne({ email });
+    
+    const user = await User.findOne({ email: safeEmail });
 
     if (user) {
       res.status(400);
       throw new Error("User already exists");
     }
 
-    const passwordHashed = await bcrypt.hash(password, 10);
+    const passwordHashed = await bcrypt.hash(safePassword, 10);
 
     const newUser = await User.create({
-      name,
-      email,
+      name: safeName,
+      email: safeEmail,
+      phone: safePhone,
       password: passwordHashed,
     });
 
@@ -95,6 +120,7 @@ const Signup = async (req, res, next) => {
         id: newUser._id,
         name: newUser.name,
         email: newUser.email,
+        phone: newUser.phone,
       },
     });
   } catch (error) {
