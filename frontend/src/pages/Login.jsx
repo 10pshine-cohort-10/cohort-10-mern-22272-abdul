@@ -57,9 +57,14 @@ const Login = () => {
             required 
             className="auth-input" 
           />
-          <span className="eye-icon" onClick={() => setShowPassword(!showPassword)}>
+          <button
+            type="button"
+            className="eye-icon"
+            onClick={() => setShowPassword(!showPassword)}
+            aria-label={showPassword ? "Hide password" : "Show password"}
+          >
             {showPassword ? "👁️" : "👁️‍🗨️"}
-          </span>
+          </button>
         </div>
 
         <button type="submit" className="auth-btn btn-blue">Login</button>
