@@ -1,15 +1,32 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import ReactQuill from 'react-quill-new';
+import 'react-quill-new/dist/quill.snow.css';
+import DOMPurify from 'dompurify';
 import api from '../services/api';
 import './Dashboard.css';
+
+const htmlPattern = /<\/?(p|h[1-6]|ul|ol|li|strong|em|u|br|a|blockquote)\b[^>]*>/i;
+
+const formatNoteContent = (content) => {
+  if (!content) return 'No content';
+  if (htmlPattern.test(content)) {
+    return DOMPurify.sanitize(content);
+  }
+  const escaped = content
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+  return escaped.replace(/\n/g, '<br />');
+};
 
 const Dashboard = () => {
   const [notes, setNotes] = useState([]);
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
-  const [editId, setEditId] = useState(null); 
+  const [editId, setEditId] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  
+
   const navigate = useNavigate();
   const user = JSON.parse(localStorage.getItem('user'));
 
@@ -23,26 +40,27 @@ const Dashboard = () => {
         navigate('/login');
         window.location.reload();
       } else {
-        alert("Failed to load notes. Please check your connection.");
+        alert('Failed to load notes. Please check your connection.');
       }
     }
   };
 
-  useEffect(() => {
+    useEffect(() => {
     if (!localStorage.getItem('token')) {
       navigate('/login');
     } else {
-      fetchNotes().catch(console.error); 
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      fetchNotes().catch(console.error);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [navigate]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setIsSubmitting(true);
-    
-    
+
     if (editId && !/^[0-9a-fA-F]{24}$/.test(editId)) {
-      alert("Invalid Note ID");
+      alert('Invalid Note ID');
       setIsSubmitting(false);
       return;
     }
@@ -55,9 +73,9 @@ const Dashboard = () => {
       }
       setTitle('');
       setContent('');
-      setEditId(null); 
-      fetchNotes().catch(console.error); 
-    } catch (error) {
+      setEditId(null);
+      fetchNotes().catch(console.error);
+    } catch {
       alert(editId ? 'Failed to update note' : 'Failed to create note');
     } finally {
       setIsSubmitting(false);
@@ -67,8 +85,15 @@ const Dashboard = () => {
   const handleEditClick = (note) => {
     setEditId(note._id);
     setTitle(note.title);
-    setContent(note.content);
-    window.scrollTo(0, 0); 
+    let editableContent = note.content || '';
+    if (editableContent && !htmlPattern.test(editableContent)) {
+      editableContent = editableContent
+        .split('\n')
+        .map((line) => `<p>${line}</p>`)
+        .join('');
+    }
+    setContent(editableContent);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleCancelEdit = () => {
@@ -78,11 +103,10 @@ const Dashboard = () => {
   };
 
   const handleDelete = async (id) => {
-    if(!window.confirm("Are you sure you want to delete this note?")) return;
-    
-  
+    if (!window.confirm('Are you sure you want to delete this note?')) return;
+
     if (!/^[0-9a-fA-F]{24}$/.test(id)) {
-      alert("Invalid Note ID");
+      alert('Invalid Note ID');
       return;
     }
 
@@ -91,8 +115,8 @@ const Dashboard = () => {
       if (editId === id) {
         handleCancelEdit();
       }
-      fetchNotes().catch(console.error); 
-    } catch (error) {
+      fetchNotes().catch(console.error);
+    } catch {
       alert('Failed to delete note');
     }
   };
@@ -106,7 +130,6 @@ const Dashboard = () => {
 
   return (
     <div className="dashboard-container">
-      
       <div className="dashboard-header">
         <h2 className="dashboard-title">Welcome, {user?.name || 'User'}!</h2>
         <button onClick={handleLogout} className="logout-btn">Logout</button>
@@ -116,24 +139,40 @@ const Dashboard = () => {
         <h3 className="form-heading">
           {editId ? 'Edit Note' : 'Create New Note'}
         </h3>
-        
+
         <form onSubmit={handleSubmit} className="note-form">
-          <input 
-            type="text" placeholder="Note Title" value={title} 
-            onChange={(e) => setTitle(e.target.value)} required className="form-input" 
+          <input
+            type="text"
+            placeholder="Note Title"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            required
+            className="form-input"
           />
-          <textarea 
-            placeholder="Write your note here..." value={content} 
-            onChange={(e) => setContent(e.target.value)} className="form-textarea" 
+
+          <ReactQuill
+            theme="snow"
+            value={content}
+            onChange={setContent}
+            placeholder="Write your note here..."
+            className="quill-editor"
           />
-          
+
           <div className="button-group">
-            <button type="submit" disabled={isSubmitting} className={`submit-btn ${editId ? 'btn-warning' : 'btn-primary'}`}>
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className={`submit-btn ${editId ? 'btn-warning' : 'btn-primary'}`}
+            >
               {isSubmitting ? 'Saving...' : (editId ? 'Update Note' : 'Save Note')}
             </button>
-            
+
             {editId && (
-              <button type="button" onClick={handleCancelEdit} className="submit-btn btn-secondary">
+              <button
+                type="button"
+                onClick={handleCancelEdit}
+                className="submit-btn btn-secondary"
+              >
                 Cancel
               </button>
             )}
@@ -149,8 +188,12 @@ const Dashboard = () => {
           {notes.map((note) => (
             <div key={note._id} className="note-card">
               <h4 className="note-title">{note.title}</h4>
-              <p className="note-content">{note.content || "No content"}</p>
-              
+              <div
+                className="note-content"
+                dangerouslySetInnerHTML={{
+                  __html: formatNoteContent(note.content),
+                }}
+              />
               <div className="action-buttons">
                 <button onClick={() => handleEditClick(note)} className="edit-btn">Edit</button>
                 <button onClick={() => handleDelete(note._id)} className="delete-btn">Delete</button>
