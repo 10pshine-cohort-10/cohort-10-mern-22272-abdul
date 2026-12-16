@@ -1,6 +1,26 @@
 import Note from '../models/Note.js';
 import logger from '../config/logger.js';
 
+const isContentEmpty = (content) => {
+  if (typeof content !== 'string' || !content.trim()) return true;
+
+  let stripped = '';
+  let inTag = false;
+  for (let i = 0; i < content.length; i += 1) {
+    const ch = content[i];
+    if (ch === '<') inTag = true;
+    else if (ch === '>') inTag = false;
+    else if (!inTag) stripped += ch;
+  }
+
+  const normalized = stripped
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&#160;/gi, ' ')
+    .replace(/&#xa0;/gi, ' ');
+
+  return normalized.trim().length === 0;
+};
+
 const getNotes = async (req, res, next) => {
   try {
     const notes = await Note.find({ user: req.user.id }).sort({ createdAt: -1 });
@@ -14,13 +34,23 @@ const createNote = async (req, res, next) => {
   try {
     const { title, content } = req.body;
 
-    if (!title) {
+    if (typeof title !== 'string' || !title.trim()) {
       res.status(400);
       throw new Error('Title is required');
     }
 
+    if (typeof content !== 'string') {
+      res.status(400);
+      throw new Error('Content must be a string');
+    }
+
+    if (isContentEmpty(content)) {
+      res.status(400);
+      throw new Error('Content is required');
+    }
+
     const note = await Note.create({
-      title,
+      title: title.trim(),
       content,
       user: req.user.id,
     });
@@ -47,10 +77,25 @@ const updateNote = async (req, res, next) => {
     }
 
     const { title, content } = req.body;
-    
+
+    if (typeof title !== 'string' || !title.trim()) {
+      res.status(400);
+      throw new Error('Title is required');
+    }
+
+    if (typeof content !== 'string') {
+      res.status(400);
+      throw new Error('Content must be a string');
+    }
+
+    if (isContentEmpty(content)) {
+      res.status(400);
+      throw new Error('Content is required');
+    }
+
     const updatedNote = await Note.findByIdAndUpdate(
       req.params.id,
-      { title, content },
+      { title: title.trim(), content },
       { returnDocument: 'after', runValidators: true }
     );
 
