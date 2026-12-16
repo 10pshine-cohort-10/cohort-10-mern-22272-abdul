@@ -10,11 +10,6 @@ jobs:
   sonarcloud:
     name: SonarCloud
     runs-on: ubuntu-latest
-    services:
-      mongodb:
-        image: mongo:latest
-        ports:
-          - 27017:27017
     env:
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
 
@@ -27,6 +22,11 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '20'
+
+      - name: Start MongoDB
+        uses: supercharge/mongodb-github-action@1.11.0
+        with:
+          mongodb-version: '6.0'
 
       - name: Install Backend Dependencies
         run: cd backend && npm install
@@ -41,7 +41,6 @@ jobs:
       - name: Verify Coverage File
         run: ls -la backend/coverage/lcov.info
 
-      
       - name: SonarCloud Scan
         if: ${{ env.SONAR_TOKEN != '' }}
         uses: SonarSource/sonarqube-scan-action@v5
