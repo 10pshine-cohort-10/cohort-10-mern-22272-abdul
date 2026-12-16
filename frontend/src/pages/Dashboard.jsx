@@ -6,7 +6,27 @@ import DOMPurify from 'dompurify';
 import api from '../services/api';
 import './Dashboard.css';
 
-const htmlPattern = /<\/?(p|h[1-6]|ul|ol|li|strong|em|u|br|a|blockquote)\b[^>]*>/i;
+const htmlPattern = /^<(p|h[1-6]|ul|ol|blockquote)\b[^>]*>[\s\S]*$/i;
+
+const isNoteContentEmpty = (value) => {
+  if (typeof value !== 'string' || !value.trim()) return true;
+
+  let stripped = '';
+  let inTag = false;
+  for (let i = 0; i < value.length; i += 1) {
+    const ch = value[i];
+    if (ch === '<') inTag = true;
+    else if (ch === '>') inTag = false;
+    else if (!inTag) stripped += ch;
+  }
+
+  const normalized = stripped
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&#160;/gi, ' ')
+    .replace(/&#xa0;/gi, ' ');
+
+  return normalized.trim().length === 0;
+};
 
 const formatNoteContent = (content) => {
   if (!content) return 'No content';
@@ -58,9 +78,7 @@ const Dashboard = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    // FIX: Content validation (HTML tags strip karke check)
-    const plainContent = content.replace(/<[^>]*>/g, '').trim();
-    if (!plainContent) {
+    if (isNoteContentEmpty(content)) {
       alert('Note content cannot be empty');
       return;
     }

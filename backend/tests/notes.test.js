@@ -62,7 +62,6 @@ describe('Notes API Tests', () => {
       });
   });
 
-  
   it('should reject creating a note with empty content', (done) => {
     chai.request(app)
       .post('/api/notes')
@@ -71,6 +70,30 @@ describe('Notes API Tests', () => {
       .end((err, res) => {
         expect(res).to.have.status(400);
         expect(res.body).to.have.property('message').eql('Content is required');
+        done();
+      });
+  });
+
+  it('should reject creating a note with empty HTML entity content', (done) => {
+    chai.request(app)
+      .post('/api/notes')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ title: 'Entity Note', content: '<p>&nbsp;</p>' })
+      .end((err, res) => {
+        expect(res).to.have.status(400);
+        expect(res.body).to.have.property('message').eql('Content is required');
+        done();
+      });
+  });
+
+  it('should reject creating a note with non-string title', (done) => {
+    chai.request(app)
+      .post('/api/notes')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ title: 123, content: 'Valid content' })
+      .end((err, res) => {
+        expect(res).to.have.status(400);
+        expect(res.body).to.have.property('message').eql('Title is required');
         done();
       });
   });
@@ -87,7 +110,6 @@ describe('Notes API Tests', () => {
       });
   });
 
-  
   it('should reject updating a note with empty content', (done) => {
     chai.request(app)
       .put(`/api/notes/${noteId}`)
