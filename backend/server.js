@@ -15,10 +15,7 @@ const app = express();
 const PORT = process.env.PORT || 5000;
 
 app.use(helmet()); 
-
-
 app.use(cors({ origin: 'http://localhost:5173' })); 
-
 app.use(express.json());
 app.use(pinoHttp({ logger }));
 
@@ -29,11 +26,11 @@ app.use('/api/notes', noteRoutes);
 app.use(errorMiddleware.notFound);
 app.use(errorMiddleware.errorHandler);
 
-
 try {
   await connectDB();
 } catch (error) {
-  logger.error('Failed to connect to DB on startup');
+  
+  logger.error({ err: error }, 'Failed to connect to DB on startup');
   process.exit(1);
 }
 
@@ -44,14 +41,18 @@ const startServer = async () => {
       process.exit(1);
     }
     
-  
     app.listen(PORT, (error) => {
       if (error) {
         logger.error(
           { err: { name: error.name, message: error.message } },
           'Failed to bind server port'
         );
-        mongoose.connection.close().finally(() => process.exit(1));
+        
+        mongoose.connection.close()
+          
+          .catch((err) => logger.error({ err }, 'Error closing mongoose connection'))
+          .finally(() => process.exit(1));
+          
         return;
       }
       logger.info(`Server running on port ${PORT}`);
@@ -62,9 +63,9 @@ const startServer = async () => {
   }
 };
 
-
 if (process.env.NODE_ENV !== 'test') {
-  startServer();
+  
+  startServer().catch((err) => logger.error({ err }, 'Failed to start server'));
 }
 
 export default app;

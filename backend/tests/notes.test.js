@@ -13,21 +13,40 @@ describe('Notes API Tests', () => {
 
   before(async () => {
     await User.deleteMany({ email: 'notes_test@example.com' });
-    
+
     await chai.request(app)
       .post('/api/auth/signup')
-      .send({ name: 'Notes Tester', email: 'notes_test@example.com', password: 'password123' });
+      .send({ name: 'Notes Tester', email: 'notes_test@example.com', phone: '03111234567', password: 'password123' });
 
     const res = await chai.request(app)
       .post('/api/auth/login')
       .send({ email: 'notes_test@example.com', password: 'password123' });
-      
+
     token = res.body.token;
   });
 
   after(async () => {
     await User.deleteMany({ email: 'notes_test@example.com' });
     await Note.deleteMany({ title: 'Test Note for API' });
+  });
+
+  it('should reject notes access without token', (done) => {
+    chai.request(app)
+      .get('/api/notes')
+      .end((err, res) => {
+        expect(res).to.have.status(401);
+        done();
+      });
+  });
+
+  it('should reject notes access with invalid token', (done) => {
+    chai.request(app)
+      .get('/api/notes')
+      .set('Authorization', 'Bearer invalidtoken')
+      .end((err, res) => {
+        expect(res).to.have.status(401);
+        done();
+      });
   });
 
   it('should create a new note', (done) => {

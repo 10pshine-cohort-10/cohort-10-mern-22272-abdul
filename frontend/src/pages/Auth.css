@@ -62,3 +62,55 @@
 .auth-link:hover {
   text-decoration: underline;
 }
+
+.notfound-container {
+  text-align: center;
+}
+
+.notfound-code {
+  font-size: 80px;
+  color: #007bff;
+  margin: 0;
+}
+
+.notfound-title {
+  margin-bottom: 15px;
+  color: #333;
+}
+
+.notfound-text {
+  color: #666;
+  margin-bottom: 25px;
+}
+
+.notfound-btn {
+  display: inline-block;
+  text-decoration: none;
+  padding: 12px 30px;
+}
+
+.password-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.password-wrapper .auth-input {
+  width: 100%;
+  padding-right: 45px;
+}
+
+.eye-icon {
+  position: absolute;
+  right: 15px;
+  cursor: pointer;
+  font-size: 20px;
+  user-select: none;
+  opacity: 0.6;
+  transition: 0.2s;
+}
+
+.eye-icon:hover {
+  opacity: 1;
+}
