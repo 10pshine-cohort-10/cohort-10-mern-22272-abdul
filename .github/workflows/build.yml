@@ -23,10 +23,22 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Start MongoDB
-        uses: supercharge/mongodb-github-action@1.11.0
-        with:
-          mongodb-version: '6.0'
+      # MongoDB ko apt se install karein (Docker Hub rate limit se bachne ke liye)
+      - name: Install and Start MongoDB
+        run: |
+          CODENAME=$(lsb_release -cs)
+          if [ "$CODENAME" = "noble" ]; then
+            MONGO_VERSION="8.0"
+          else
+            CODENAME="jammy"
+            MONGO_VERSION="7.0"
+          fi
+          wget -qO - https://www.mongodb.org/static/pgp/server-${MONGO_VERSION}.asc | sudo apt-key add -
+          echo "deb [ arch=amd64,arm64 ] https://repo.mongodb.org/apt/ubuntu ${CODENAME}/mongodb-org/${MONGO_VERSION} multiverse" | sudo tee /etc/apt/sources.list.d/mongodb-org-${MONGO_VERSION}.list
+          sudo apt-get update
+          sudo apt-get install -y mongodb-org
+          sudo systemctl start mongod
+          sudo systemctl status mongod --no-pager
 
       - name: Install Backend Dependencies
         run: cd backend && npm install
