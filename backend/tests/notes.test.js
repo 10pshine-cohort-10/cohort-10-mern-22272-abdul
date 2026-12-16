@@ -62,6 +62,19 @@ describe('Notes API Tests', () => {
       });
   });
 
+  
+  it('should reject creating a note with empty content', (done) => {
+    chai.request(app)
+      .post('/api/notes')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ title: 'Empty Content Note', content: '<p><br></p>' })
+      .end((err, res) => {
+        expect(res).to.have.status(400);
+        expect(res.body).to.have.property('message').eql('Content is required');
+        done();
+      });
+  });
+
   it('should get all notes for the logged-in user', (done) => {
     chai.request(app)
       .get('/api/notes')
@@ -70,6 +83,19 @@ describe('Notes API Tests', () => {
         expect(res).to.have.status(200);
         expect(res.body).to.be.an('array');
         expect(res.body.length).to.be.greaterThan(0);
+        done();
+      });
+  });
+
+  
+  it('should reject updating a note with empty content', (done) => {
+    chai.request(app)
+      .put(`/api/notes/${noteId}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ title: 'Updated Test Note', content: '   ' })
+      .end((err, res) => {
+        expect(res).to.have.status(400);
+        expect(res.body).to.have.property('message').eql('Content is required');
         done();
       });
   });

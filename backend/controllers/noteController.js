@@ -14,13 +14,20 @@ const createNote = async (req, res, next) => {
   try {
     const { title, content } = req.body;
 
-    if (!title) {
+    if (!title || !title.trim()) {
       res.status(400);
       throw new Error('Title is required');
     }
 
+    
+    const plainContent = (content || '').replace(/<[^>]*>/g, '').trim();
+    if (!plainContent) {
+      res.status(400);
+      throw new Error('Content is required');
+    }
+
     const note = await Note.create({
-      title,
+      title: title.trim(),
       content,
       user: req.user.id,
     });
@@ -47,10 +54,22 @@ const updateNote = async (req, res, next) => {
     }
 
     const { title, content } = req.body;
-    
+
+    if (!title || !title.trim()) {
+      res.status(400);
+      throw new Error('Title is required');
+    }
+
+  
+    const plainContent = (content || '').replace(/<[^>]*>/g, '').trim();
+    if (!plainContent) {
+      res.status(400);
+      throw new Error('Content is required');
+    }
+
     const updatedNote = await Note.findByIdAndUpdate(
       req.params.id,
-      { title, content },
+      { title: title.trim(), content },
       { returnDocument: 'after', runValidators: true }
     );
 

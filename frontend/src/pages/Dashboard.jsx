@@ -45,7 +45,7 @@ const Dashboard = () => {
     }
   };
 
-    useEffect(() => {
+  useEffect(() => {
     if (!localStorage.getItem('token')) {
       navigate('/login');
     } else {
@@ -57,6 +57,14 @@ const Dashboard = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+
+    // FIX: Content validation (HTML tags strip karke check)
+    const plainContent = content.replace(/<[^>]*>/g, '').trim();
+    if (!plainContent) {
+      alert('Note content cannot be empty');
+      return;
+    }
+
     setIsSubmitting(true);
 
     if (editId && !/^[0-9a-fA-F]{24}$/.test(editId)) {
