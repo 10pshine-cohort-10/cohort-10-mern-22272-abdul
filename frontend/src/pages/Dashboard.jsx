@@ -6,6 +6,20 @@ import DOMPurify from 'dompurify';
 import api from '../services/api';
 import './Dashboard.css';
 
+const htmlPattern = /<\/?(p|h[1-6]|ul|ol|li|strong|em|u|br|a|blockquote)\b[^>]*>/i;
+
+const formatNoteContent = (content) => {
+  if (!content) return 'No content';
+  if (htmlPattern.test(content)) {
+    return DOMPurify.sanitize(content);
+  }
+  const escaped = content
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+  return escaped.replace(/\n/g, '<br />');
+};
+
 const Dashboard = () => {
   const [notes, setNotes] = useState([]);
   const [title, setTitle] = useState('');
@@ -31,12 +45,14 @@ const Dashboard = () => {
     }
   };
 
-  useEffect(() => {
+    useEffect(() => {
     if (!localStorage.getItem('token')) {
       navigate('/login');
     } else {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       fetchNotes().catch(console.error);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [navigate]);
 
   const handleSubmit = async (e) => {
@@ -59,7 +75,7 @@ const Dashboard = () => {
       setContent('');
       setEditId(null);
       fetchNotes().catch(console.error);
-    } catch (error) {
+    } catch {
       alert(editId ? 'Failed to update note' : 'Failed to create note');
     } finally {
       setIsSubmitting(false);
@@ -69,7 +85,14 @@ const Dashboard = () => {
   const handleEditClick = (note) => {
     setEditId(note._id);
     setTitle(note.title);
-    setContent(note.content);
+    let editableContent = note.content || '';
+    if (editableContent && !htmlPattern.test(editableContent)) {
+      editableContent = editableContent
+        .split('\n')
+        .map((line) => `<p>${line}</p>`)
+        .join('');
+    }
+    setContent(editableContent);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -93,7 +116,7 @@ const Dashboard = () => {
         handleCancelEdit();
       }
       fetchNotes().catch(console.error);
-    } catch (error) {
+    } catch {
       alert('Failed to delete note');
     }
   };
@@ -168,7 +191,7 @@ const Dashboard = () => {
               <div
                 className="note-content"
                 dangerouslySetInnerHTML={{
-                  __html: DOMPurify.sanitize(note.content || 'No content'),
+                  __html: formatNoteContent(note.content),
                 }}
               />
               <div className="action-buttons">
