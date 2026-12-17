@@ -4,6 +4,7 @@ import ReactQuill from 'react-quill-new';
 import 'react-quill-new/dist/quill.snow.css';
 import DOMPurify from 'dompurify';
 import api from '../services/api';
+import ProfileModal from '../components/ProfileModal';
 import './Dashboard.css';
 
 const htmlPattern = /^<(p|h[1-6]|ul|ol|blockquote)\b[^>]*>[\s\S]*$/i;
@@ -46,6 +47,9 @@ const Dashboard = () => {
   const [content, setContent] = useState('');
   const [editId, setEditId] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [sortOrder, setSortOrder] = useState('newest');
+  const [showProfile, setShowProfile] = useState(false);
 
   const navigate = useNavigate();
   const user = JSON.parse(localStorage.getItem('user'));
@@ -154,11 +158,71 @@ const Dashboard = () => {
     window.location.reload();
   };
 
+  const handleExport = () => {
+    const data = notes.map(({ title: noteTitle, content: noteContent, createdAt }) => ({
+      title: noteTitle,
+      content: noteContent,
+      createdAt,
+    }));
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'notes-backup.json';
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImport = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    try {
+      const text = await file.text();
+      const imported = JSON.parse(text);
+      if (!Array.isArray(imported)) {
+        alert('Invalid file format');
+        return;
+      }
+
+      for (const item of imported) {
+        if (item.title && !isNoteContentEmpty(item.content)) {
+          await api.post('/notes', { title: item.title, content: item.content });
+        }
+      }
+      fetchNotes().catch(console.error);
+      alert('Notes imported successfully');
+    } catch {
+      alert('Failed to import notes');
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  const filteredNotes = notes
+    .filter((note) => {
+      const q = searchQuery.trim().toLowerCase();
+      if (!q) return true;
+      const titleMatch = (note.title || '').toLowerCase().includes(q);
+      const contentMatch = (note.content || '').toLowerCase().includes(q);
+      return titleMatch || contentMatch;
+    })
+    .sort((a, b) => {
+      const dateA = new Date(a.createdAt || 0).getTime();
+      const dateB = new Date(b.createdAt || 0).getTime();
+      return sortOrder === 'newest' ? dateB - dateA : dateA - dateB;
+    });
+
   return (
     <div className="dashboard-container">
       <div className="dashboard-header">
         <h2 className="dashboard-title">Welcome, {user?.name || 'User'}!</h2>
-        <button onClick={handleLogout} className="logout-btn">Logout</button>
+        <div className="header-actions">
+          <button type="button" onClick={() => setShowProfile(true)} className="profile-btn">
+            Profile
+          </button>
+          <button onClick={handleLogout} className="logout-btn">Logout</button>
+        </div>
       </div>
 
       <div className="form-container">
@@ -206,12 +270,39 @@ const Dashboard = () => {
         </form>
       </div>
 
-      <h3 className="notes-heading">My Notes ({notes.length})</h3>
-      {notes.length === 0 ? (
+      <div className="notes-toolbar">
+        <h3 className="notes-heading">My Notes ({filteredNotes.length})</h3>
+        <div className="toolbar-controls">
+          <input
+            type="text"
+            placeholder="Search notes..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="search-input"
+          />
+          <select
+            value={sortOrder}
+            onChange={(e) => setSortOrder(e.target.value)}
+            className="sort-select"
+          >
+            <option value="newest">Newest First</option>
+            <option value="oldest">Oldest First</option>
+          </select>
+          <button type="button" onClick={handleExport} className="toolbar-btn">
+            Export
+          </button>
+          <label className="toolbar-btn import-label">
+            Import
+            <input type="file" accept=".json" onChange={handleImport} hidden />
+          </label>
+        </div>
+      </div>
+
+      {filteredNotes.length === 0 ? (
         <p className="no-notes-text">No notes found. Create your first note above!</p>
       ) : (
         <div className="notes-grid">
-          {notes.map((note) => (
+          {filteredNotes.map((note) => (
             <div key={note._id} className="note-card">
               <h4 className="note-title">{note.title}</h4>
               <div
@@ -227,6 +318,15 @@ const Dashboard = () => {
             </div>
           ))}
         </div>
+      )}
+
+      {showProfile && (
+        <ProfileModal
+          user={user}
+          notesCount={notes.length}
+          onClose={() => setShowProfile(false)}
+          onLogout={handleLogout}
+        />
       )}
     </div>
   );
