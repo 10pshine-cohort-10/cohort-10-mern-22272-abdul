@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import ReactQuill from 'react-quill-new';
 import 'react-quill-new/dist/quill.snow.css';
@@ -50,6 +50,7 @@ const Dashboard = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [sortOrder, setSortOrder] = useState('newest');
   const [showProfile, setShowProfile] = useState(false);
+  const fileInputRef = useRef(null);
 
   const navigate = useNavigate();
   const user = JSON.parse(localStorage.getItem('user'));
@@ -177,6 +178,9 @@ const Dashboard = () => {
     const file = e.target.files?.[0];
     if (!file) return;
 
+    let importedCount = 0;
+    let skippedCount = 0;
+
     try {
       const text = await file.text();
       const imported = JSON.parse(text);
@@ -186,17 +190,48 @@ const Dashboard = () => {
       }
 
       for (const item of imported) {
-        if (item.title && !isNoteContentEmpty(item.content)) {
+        if (item?.title && typeof item.title === 'string' && !isNoteContentEmpty(item.content)) {
           await api.post('/notes', { title: item.title, content: item.content });
+          importedCount += 1;
+        } else {
+          skippedCount += 1;
         }
       }
-      fetchNotes().catch(console.error);
-      alert('Notes imported successfully');
+
+      if (importedCount > 0) {
+        fetchNotes().catch(console.error);
+      }
+
+      if (importedCount === 0) {
+        alert(`No valid notes found (${skippedCount} skipped)`);
+      } else if (skippedCount > 0) {
+        alert(`Imported ${importedCount} note(s), skipped ${skippedCount} invalid record(s)`);
+      } else {
+        alert(`Imported ${importedCount} note(s) successfully`);
+      }
     } catch {
-      alert('Failed to import notes');
+      if (importedCount > 0) {
+        fetchNotes().catch(console.error);
+        alert(`Import failed partway: ${importedCount} note(s) imported before error`);
+      } else {
+        alert('Failed to import notes');
+      }
     } finally {
       e.target.value = '';
     }
+  };
+
+  const getPlainText = (html) => {
+    if (typeof html !== 'string') return '';
+    let text = '';
+    let inTag = false;
+    for (let i = 0; i < html.length; i += 1) {
+      const ch = html[i];
+      if (ch === '<') inTag = true;
+      else if (ch === '>') inTag = false;
+      else if (!inTag) text += ch;
+    }
+    return text.replace(/&nbsp;/gi, ' ');
   };
 
   const filteredNotes = notes
@@ -204,7 +239,7 @@ const Dashboard = () => {
       const q = searchQuery.trim().toLowerCase();
       if (!q) return true;
       const titleMatch = (note.title || '').toLowerCase().includes(q);
-      const contentMatch = (note.content || '').toLowerCase().includes(q);
+      const contentMatch = getPlainText(note.content || '').toLowerCase().includes(q);
       return titleMatch || contentMatch;
     })
     .sort((a, b) => {
@@ -291,10 +326,20 @@ const Dashboard = () => {
           <button type="button" onClick={handleExport} className="toolbar-btn">
             Export
           </button>
-          <label className="toolbar-btn import-label">
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="toolbar-btn"
+          >
             Import
-            <input type="file" accept=".json" onChange={handleImport} hidden />
-          </label>
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".json"
+            onChange={handleImport}
+            hidden
+          />
         </div>
       </div>
 
