@@ -3,9 +3,21 @@ import { useNavigate } from 'react-router-dom';
 import ReactQuill from 'react-quill-new';
 import 'react-quill-new/dist/quill.snow.css';
 import DOMPurify from 'dompurify';
+import {
+  NotebookPen,
+  User,
+  LogOut,
+  Search,
+  Upload,
+  Pencil,
+  Trash2,
+  Download,
+  Plus,
+  Save,
+  X,
+} from 'lucide-react';
 import api from '../services/api';
 import ProfileModal from '../components/ProfileModal';
-import './Dashboard.css';
 
 const htmlPattern = /^<(p|h[1-6]|ul|ol|blockquote)\b[^>]*>[\s\S]*$/i;
 
@@ -159,6 +171,39 @@ const Dashboard = () => {
     window.location.reload();
   };
 
+  const handleExportPDF = () => {
+    window.print();
+  };
+
+  const handleExportSingleWord = (note) => {
+    const docHtml = `<html><head><meta charset="utf-8"></head><body><h2>${note.title || 'Untitled'}</h2><div>${formatNoteContent(note.content)}</div></body></html>`;
+    const blob = new Blob([docHtml], { type: 'application/msword' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    const safeName = (note.title || 'note').replace(/[^a-z0-9-_]/gi, '_');
+    link.download = `${safeName}.doc`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleExportWord = () => {
+    const htmlContent = notes
+      .map(
+        (n) =>
+          `<h2>${n.title || 'Untitled'}</h2><div>${formatNoteContent(n.content)}</div><hr/>`
+      )
+      .join('');
+    const docHtml = `<html><head><meta charset="utf-8"></head><body>${htmlContent}</body></html>`;
+    const blob = new Blob([docHtml], { type: 'application/msword' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'notes-export.doc';
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
   const handleExport = () => {
     const data = notes.map(({ title: noteTitle, content: noteContent, createdAt }) => ({
       title: noteTitle,
@@ -172,6 +217,15 @@ const Dashboard = () => {
     link.download = 'notes-backup.json';
     link.click();
     URL.revokeObjectURL(url);
+  };
+
+  const handleExportFormat = (e) => {
+    const format = e.target.value;
+    if (!format) return;
+    if (format === 'pdf') handleExportPDF();
+    else if (format === 'word') handleExportWord();
+    else if (format === 'json') handleExport();
+    e.target.value = '';
   };
 
   const handleImport = async (e) => {
@@ -249,121 +303,229 @@ const Dashboard = () => {
     });
 
   return (
-    <div className="dashboard-container">
-      <div className="dashboard-header">
-        <h2 className="dashboard-title">Welcome, {user?.name || 'User'}!</h2>
-        <div className="header-actions">
-          <button type="button" onClick={() => setShowProfile(true)} className="profile-btn">
-            Profile
-          </button>
-          <button onClick={handleLogout} className="logout-btn">Logout</button>
-        </div>
-      </div>
-
-      <div className="form-container">
-        <h3 className="form-heading">
-          {editId ? 'Edit Note' : 'Create New Note'}
-        </h3>
-
-        <form onSubmit={handleSubmit} className="note-form">
-          <input
-            type="text"
-            placeholder="Note Title"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            required
-            className="form-input"
-          />
-
-          <ReactQuill
-            theme="snow"
-            value={content}
-            onChange={setContent}
-            placeholder="Write your note here..."
-            className="quill-editor"
-          />
-
-          <div className="button-group">
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className={`submit-btn ${editId ? 'btn-warning' : 'btn-primary'}`}
-            >
-              {isSubmitting ? 'Saving...' : (editId ? 'Update Note' : 'Save Note')}
-            </button>
-
-            {editId && (
-              <button
-                type="button"
-                onClick={handleCancelEdit}
-                className="submit-btn btn-secondary"
-              >
-                Cancel
-              </button>
-            )}
+    <div className="min-h-screen bg-slate-50">
+      <header className="no-print sticky top-0 z-30 bg-white border-b border-slate-200">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-lg bg-slate-900 text-white flex items-center justify-center shrink-0">
+              <NotebookPen className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <h1 className="text-base font-semibold text-slate-900 truncate">Notes App</h1>
+              <p className="text-xs text-slate-500 truncate">
+                Welcome, {user?.name || 'User'}!
+              </p>
+            </div>
           </div>
-        </form>
-      </div>
 
-      <div className="notes-toolbar">
-        <h3 className="notes-heading">My Notes ({filteredNotes.length})</h3>
-        <div className="toolbar-controls">
-          <input
-            type="text"
-            placeholder="Search notes..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="search-input"
-          />
-          <select
-            value={sortOrder}
-            onChange={(e) => setSortOrder(e.target.value)}
-            className="sort-select"
-          >
-            <option value="newest">Newest First</option>
-            <option value="oldest">Oldest First</option>
-          </select>
-          <button type="button" onClick={handleExport} className="toolbar-btn">
-            Export
-          </button>
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="toolbar-btn"
-          >
-            Import
-          </button>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".json"
-            onChange={handleImport}
-            hidden
-          />
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowProfile(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition cursor-pointer"
+            >
+              <User className="w-4 h-4" />
+              <span className="hidden sm:inline">Profile</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition cursor-pointer"
+            >
+              <LogOut className="w-4 h-4" />
+              <span className="hidden sm:inline">Logout</span>
+            </button>
+          </div>
         </div>
-      </div>
+      </header>
 
-      {filteredNotes.length === 0 ? (
-        <p className="no-notes-text">No notes found. Create your first note above!</p>
-      ) : (
-        <div className="notes-grid">
-          {filteredNotes.map((note) => (
-            <div key={note._id} className="note-card">
-              <h4 className="note-title">{note.title}</h4>
-              <div
-                className="note-content"
-                dangerouslySetInnerHTML={{
-                  __html: formatNoteContent(note.content),
-                }}
-              />
-              <div className="action-buttons">
-                <button onClick={() => handleEditClick(note)} className="edit-btn">Edit</button>
-                <button onClick={() => handleDelete(note._id)} className="delete-btn">Delete</button>
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          <section className="no-print lg:col-span-5 lg:sticky lg:top-24 bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
+            <h2 className="text-lg font-semibold text-slate-900 mb-4">
+              {editId ? 'Edit Note' : 'Create New Note'}
+            </h2>
+
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                  Title
+                </label>
+                <input
+                  type="text"
+                  placeholder="Note Title"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  required
+                  className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-200 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-400 transition"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                  Content
+                </label>
+                <ReactQuill
+                  theme="snow"
+                  value={content}
+                  onChange={setContent}
+                  placeholder="Write your note here..."
+                  className="quill-editor"
+                />
+              </div>
+
+              <div className="flex items-center gap-2.5 pt-1">
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className={`flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 px-4 text-sm font-medium rounded-lg transition cursor-pointer disabled:opacity-60 ${
+                    editId
+                      ? 'bg-amber-500 hover:bg-amber-600 text-white'
+                      : 'bg-slate-900 hover:bg-slate-800 text-white'
+                  }`}
+                >
+                  {editId ? <Save className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+                  {isSubmitting ? 'Saving...' : editId ? 'Update Note' : 'Save Note'}
+                </button>
+
+                {editId && (
+                  <button
+                    type="button"
+                    onClick={handleCancelEdit}
+                    className="inline-flex items-center gap-1.5 py-2.5 px-4 text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                    Cancel
+                  </button>
+                )}
+              </div>
+            </form>
+          </section>
+
+          <section className="lg:col-span-7 space-y-5">
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <h2 className="text-base font-semibold text-slate-900">
+                  My Notes{' '}
+                  <span className="ml-1 inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-700">
+                    {filteredNotes.length}
+                  </span>
+                </h2>
+
+                <div className="no-print flex flex-wrap items-center gap-2">
+                  <div className="relative flex-1 sm:flex-initial">
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      placeholder="Search notes..."
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      className="w-full sm:w-44 pl-9 pr-3 py-1.5 text-sm bg-slate-50 border border-slate-200 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-slate-400 transition"
+                    />
+                  </div>
+
+                  <select
+                    value={sortOrder}
+                    onChange={(e) => setSortOrder(e.target.value)}
+                    aria-label="Sort notes"
+                    className="px-2.5 py-1.5 text-sm bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:outline-none focus:bg-white focus:border-slate-400 cursor-pointer"
+                  >
+                    <option value="newest">Newest First</option>
+                    <option value="oldest">Oldest First</option>
+                  </select>
+
+                  <select
+                    defaultValue=""
+                    onChange={handleExportFormat}
+                    className="px-2.5 py-1.5 text-sm bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:outline-none focus:bg-white focus:border-slate-400 cursor-pointer"
+                    aria-label="Export notes"
+                  >
+                    <option value="" disabled>
+                      Export...
+                    </option>
+                    <option value="pdf">Export as PDF</option>
+                    <option value="word">Export as Word (.doc)</option>
+                    <option value="json">Export as JSON</option>
+                  </select>
+
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition cursor-pointer"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    Import
+                  </button>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept=".json"
+                    onChange={handleImport}
+                    hidden
+                  />
+                </div>
               </div>
             </div>
-          ))}
+
+            {filteredNotes.length === 0 ? (
+              <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-12 text-center">
+                <p className="text-sm text-slate-500">
+                  No notes found. Create your first note!
+                </p>
+              </div>
+            ) : (
+              <div className="notes-grid grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {filteredNotes.map((note) => (
+                  <article
+                    key={note._id}
+                    className="note-card bg-white rounded-2xl border border-slate-200 p-5 shadow-xs hover:shadow-md hover:border-slate-300 transition flex flex-col justify-between gap-4"
+                  >
+                    <div>
+                      <h3 className="text-base font-semibold text-slate-900 mb-2 break-words">
+                        {note.title}
+                      </h3>
+                      <div
+                        className="note-content text-sm text-slate-600 leading-relaxed break-words max-h-48 overflow-y-auto"
+                        dangerouslySetInnerHTML={{
+                          __html: formatNoteContent(note.content),
+                        }}
+                      />
+                    </div>
+
+                    <div className="no-print flex items-center gap-2 pt-3 border-t border-slate-100">
+                      <button
+                        type="button"
+                        onClick={() => handleEditClick(note)}
+                        className="flex-1 inline-flex items-center justify-center gap-1 py-1.5 px-2.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition cursor-pointer"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleExportSingleWord(note)}
+                        className="flex-1 inline-flex items-center justify-center gap-1 py-1.5 px-2.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition cursor-pointer"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        Export
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(note._id)}
+                        className="inline-flex items-center justify-center gap-1 py-1.5 px-2.5 text-xs font-medium text-red-600 bg-red-50 hover:bg-red-100 rounded-lg transition cursor-pointer"
+                        aria-label="Delete note"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        Delete
+                      </button>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
         </div>
-      )}
+      </main>
 
       {showProfile && (
         <ProfileModal
