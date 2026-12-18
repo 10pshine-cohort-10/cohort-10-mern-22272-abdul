@@ -56,6 +56,7 @@ const createNote = async (req, res, next) => {
     });
 
     logger.info(`Note created by user: ${req.user.email}`);
+    req.app.get('io')?.to(req.user.id).emit('note:created', note);
     res.status(201).json(note);
   } catch (error) {
     next(error);
@@ -104,6 +105,7 @@ const updateNote = async (req, res, next) => {
       throw new Error('Note not found');
     }
 
+    req.app.get('io')?.to(req.user.id).emit('note:updated', updatedNote);
     res.status(200).json(updatedNote);
   } catch (error) {
     next(error);
@@ -126,6 +128,7 @@ const deleteNote = async (req, res, next) => {
 
     await note.deleteOne();
     logger.info(`Note deleted by user: ${req.user.email}`);
+    req.app.get('io')?.to(req.user.id).emit('note:deleted', req.params.id);
     res.status(200).json({ message: 'Note removed' });
   } catch (error) {
     next(error);
