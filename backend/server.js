@@ -1,8 +1,11 @@
 import 'dotenv/config';
+import http from 'node:http';
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import mongoose from 'mongoose';
+import jwt from 'jsonwebtoken';
+import { Server } from 'socket.io';
 import pinoHttp from 'pino-http';
 import logger from './config/logger.js';
 import connectDB from './config/db.js';
@@ -13,6 +16,38 @@ import errorMiddleware from './middleware/errorHandler.js';
 
 const app = express();
 const PORT = process.env.PORT || 5000;
+const httpServer = http.createServer(app);
+const io = new Server(httpServer, {
+  cors: {
+    origin: 'http://localhost:5173',
+  },
+});
+
+io.use((socket, next) => {
+  const token = socket.handshake.auth?.token;
+  if (!token) {
+    return next(new Error('Authentication error: token missing'));
+  }
+  try {
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    socket.userId = decoded.id;
+    return next();
+  } catch {
+    return next(new Error('Authentication error: invalid token'));
+  }
+});
+
+io.on('connection', (socket) => {
+  if (socket.userId) {
+    socket.join(socket.userId);
+    logger.info(`Socket connected for user: ${socket.userId}`);
+  }
+  socket.on('disconnect', () => {
+    logger.info(`Socket disconnected for user: ${socket.userId}`);
+  });
+});
+
+app.set('io', io);
 
 app.use(helmet()); 
 app.use(cors({ origin: 'http://localhost:5173' })); 
@@ -41,7 +76,7 @@ const startServer = async () => {
       process.exit(1);
     }
     
-    app.listen(PORT, (error) => {
+    httpServer.listen(PORT, (error) => {
       if (error) {
         logger.error(
           { err: { name: error.name, message: error.message } },

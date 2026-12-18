@@ -10,11 +10,6 @@ jobs:
   sonarcloud:
     name: SonarCloud
     runs-on: ubuntu-latest
-    services:
-      mongodb:
-        image: mongo:latest
-        ports:
-          - 27017:27017
     env:
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
 
@@ -27,6 +22,30 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '20'
+
+      - name: Install and Start MongoDB
+        run: |
+          CODENAME=$(lsb_release -cs)
+          if [ "$CODENAME" = "noble" ]; then
+            MONGO_VERSION="8.0"
+          else
+            CODENAME="jammy"
+            MONGO_VERSION="7.0"
+          fi
+
+          sudo apt-get update
+          sudo apt-get install -y gnupg wget
+
+          wget -qO - https://www.mongodb.org/static/pgp/server-${MONGO_VERSION}.asc \
+            | sudo gpg --dearmor -o /usr/share/keyrings/mongodb-server-${MONGO_VERSION}.gpg
+
+          echo "deb [ arch=amd64,arm64 signed-by=/usr/share/keyrings/mongodb-server-${MONGO_VERSION}.gpg ] https://repo.mongodb.org/apt/ubuntu ${CODENAME}/mongodb-org/${MONGO_VERSION} multiverse" \
+            | sudo tee /etc/apt/sources.list.d/mongodb-org-${MONGO_VERSION}.list
+
+          sudo apt-get update
+          sudo apt-get install -y mongodb-org
+          sudo systemctl start mongod
+          sudo systemctl status mongod --no-pager
 
       - name: Install Backend Dependencies
         run: cd backend && npm install
@@ -41,10 +60,9 @@ jobs:
       - name: Verify Coverage File
         run: ls -la backend/coverage/lcov.info
 
-      
       - name: SonarCloud Scan
         if: ${{ env.SONAR_TOKEN != '' }}
-        uses: SonarSource/sonarqube-scan-action@v3
+        uses: SonarSource/sonarqube-scan-action@v5
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SONAR_TOKEN: ${{ env.SONAR_TOKEN }}
