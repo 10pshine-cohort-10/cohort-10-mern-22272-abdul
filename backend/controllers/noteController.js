@@ -1,8 +1,11 @@
 import Note from '../models/Note.js';
 import logger from '../config/logger.js';
 
+const htmlPattern = /^<(p|h[1-6]|ul|ol|blockquote)\b[^>]*>[\s\S]*$/i;
+
 const isContentEmpty = (content) => {
   if (typeof content !== 'string' || !content.trim()) return true;
+  if (!htmlPattern.test(content)) return false;
 
   let stripped = '';
   let inTag = false;
@@ -16,7 +19,8 @@ const isContentEmpty = (content) => {
   const normalized = stripped
     .replace(/&nbsp;/gi, ' ')
     .replace(/&#160;/gi, ' ')
-    .replace(/&#xa0;/gi, ' ');
+    .replace(/&#xa0;/gi, ' ')
+    .replace(/&#32;/gi, ' ');
 
   return normalized.trim().length === 0;
 };
