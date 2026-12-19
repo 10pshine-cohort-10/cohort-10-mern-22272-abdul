@@ -1,10 +1,16 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 body {
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
   background-color: #f8fafc;
   color: #0f172a;
   -webkit-font-smoothing: antialiased;
+}
+
+.dark body {
+  background-color: #020617;
+  color: #f1f5f9;
 }
 
 .quill-editor .ql-toolbar.ql-snow {
@@ -26,6 +32,38 @@ body {
 
 .quill-editor .ql-editor {
   min-height: 140px;
+}
+
+.dark .quill-editor .ql-toolbar.ql-snow {
+  border-color: #334155;
+  background-color: #1e293b;
+}
+
+.dark .quill-editor .ql-container.ql-snow {
+  border-color: #334155;
+  background-color: #0f172a;
+  color: #f1f5f9;
+}
+
+.dark .quill-editor .ql-stroke {
+  stroke: #cbd5e1;
+}
+
+.dark .quill-editor .ql-fill {
+  fill: #cbd5e1;
+}
+
+.dark .quill-editor .ql-picker-label {
+  color: #cbd5e1;
+}
+
+.dark .quill-editor .ql-picker-options {
+  background-color: #1e293b;
+  border-color: #334155;
+}
+
+.dark .quill-editor .ql-editor.ql-blank::before {
+  color: #64748b;
 }
 
 .note-content ul {
@@ -73,4 +111,49 @@ body {
     border: 1px solid #cbd5e1;
     box-shadow: none !important;
   }
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes toast-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(24px) scale(0.96);
+  }
+}
+
+@keyframes toast-progress {
+  from {
+    width: 100%;
+  }
+  to {
+    width: 0%;
+  }
+}
+
+.toast-enter {
+  animation: toast-in 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.toast-exit {
+  animation: toast-out 0.22s ease-in forwards;
+}
+
+.toast-progress-bar {
+  animation-name: toast-progress;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
 }
