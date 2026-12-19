@@ -9,7 +9,12 @@ const ThemeToggle = () => {
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', dark);
-    localStorage.setItem('theme', dark ? 'dark' : 'light');
+    try {
+      localStorage.setItem('theme', dark ? 'dark' : 'light');
+    } catch {
+      return undefined;
+    }
+    return undefined;
   }, [dark]);
 
   return (

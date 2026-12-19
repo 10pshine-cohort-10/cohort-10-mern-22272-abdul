@@ -60,6 +60,16 @@ body {
 .dark .quill-editor .ql-picker-options {
   background-color: #1e293b;
   border-color: #334155;
+  color: #e2e8f0;
+}
+
+.dark .quill-editor .ql-picker-item {
+  color: #e2e8f0;
+}
+
+.dark .note-content blockquote {
+  border-left-color: #475569;
+  color: #cbd5e1;
 }
 
 .dark .quill-editor .ql-editor.ql-blank::before {
@@ -110,6 +120,11 @@ body {
     margin-bottom: 16px;
     border: 1px solid #cbd5e1;
     box-shadow: none !important;
+  }
+
+  .note-content {
+    max-height: none !important;
+    overflow: visible !important;
   }
 }
 

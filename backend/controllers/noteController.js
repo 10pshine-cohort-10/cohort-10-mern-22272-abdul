@@ -20,7 +20,8 @@ const isContentEmpty = (content) => {
     .replace(/&nbsp;/gi, ' ')
     .replace(/&#160;/gi, ' ')
     .replace(/&#xa0;/gi, ' ')
-    .replace(/&#32;/gi, ' ');
+    .replace(/&#32;/gi, ' ')
+    .replace(/&#x20;/gi, ' ');
 
   return normalized.trim().length === 0;
 };

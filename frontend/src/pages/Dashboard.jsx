@@ -47,7 +47,8 @@ const isNoteContentEmpty = (value) => {
     .replace(/&nbsp;/gi, ' ')
     .replace(/&#160;/gi, ' ')
     .replace(/&#xa0;/gi, ' ')
-    .replace(/&#32;/gi, ' ');
+    .replace(/&#32;/gi, ' ')
+    .replace(/&#x20;/gi, ' ');
 
   return normalized.trim().length === 0;
 };
@@ -80,11 +81,29 @@ const formatTimestamp = (dateValue) => {
   return `${datePart} · ${timePart}`;
 };
 
+const escapeHtml = (value) => {
+  if (typeof value !== 'string') return '';
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+};
+
+const getDraftKey = () => {
+  try {
+    const storedUser = JSON.parse(localStorage.getItem('user') || 'null');
+    return storedUser?.id ? `noteDraft_${storedUser.id}` : 'noteDraft';
+  } catch {
+    return 'noteDraft';
+  }
+};
+
 const Dashboard = () => {
+  const draftKey = getDraftKey();
   const [notes, setNotes] = useState([]);
   const [title, setTitle] = useState(() => {
     try {
-      const saved = JSON.parse(localStorage.getItem('noteDraft') || 'null');
+      const saved = JSON.parse(localStorage.getItem(getDraftKey()) || 'null');
       return saved?.title || '';
     } catch {
       return '';
@@ -92,7 +111,7 @@ const Dashboard = () => {
   });
   const [content, setContent] = useState(() => {
     try {
-      const saved = JSON.parse(localStorage.getItem('noteDraft') || 'null');
+      const saved = JSON.parse(localStorage.getItem(getDraftKey()) || 'null');
       return saved?.content || '';
     } catch {
       return '';
@@ -109,15 +128,19 @@ const Dashboard = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [deleteTargetId, setDeleteTargetId] = useState(null);
   const fileInputRef = useRef(null);
+  const notesVersionRef = useRef(0);
 
   const navigate = useNavigate();
   const toast = useToast();
   const user = JSON.parse(localStorage.getItem('user'));
 
   const fetchNotes = async () => {
+    const versionAtStart = notesVersionRef.current;
     try {
       const res = await api.get('/notes');
-      setNotes(res.data);
+      if (notesVersionRef.current === versionAtStart) {
+        setNotes(res.data);
+      }
     } catch (error) {
       if (error.response?.status === 401 || error.response?.status === 403) {
         localStorage.removeItem('token');
@@ -150,18 +173,21 @@ const Dashboard = () => {
     });
 
     socket.on('note:created', (newNote) => {
+      notesVersionRef.current += 1;
       setNotes((prev) =>
         prev.some((n) => n._id === newNote._id) ? prev : [newNote, ...prev]
       );
     });
 
     socket.on('note:updated', (updatedNote) => {
+      notesVersionRef.current += 1;
       setNotes((prev) =>
         prev.map((n) => (n._id === updatedNote._id ? updatedNote : n))
       );
     });
 
     socket.on('note:deleted', (deletedId) => {
+      notesVersionRef.current += 1;
       setNotes((prev) => prev.filter((n) => n._id !== deletedId));
       setEditId((current) => {
         if (current === deletedId) {
@@ -182,11 +208,11 @@ const Dashboard = () => {
   useEffect(() => {
     if (editId) return;
     if (title.trim() || !isNoteContentEmpty(content)) {
-      localStorage.setItem('noteDraft', JSON.stringify({ title, content }));
+      localStorage.setItem(draftKey, JSON.stringify({ title, content }));
     } else {
-      localStorage.removeItem('noteDraft');
+      localStorage.removeItem(draftKey);
     }
-  }, [title, content, editId]);
+  }, [title, content, editId, draftKey]);
 
   useEffect(() => {
     localStorage.setItem('notesViewMode', viewMode);
@@ -219,7 +245,7 @@ const Dashboard = () => {
       setTitle('');
       setContent('');
       setEditId(null);
-      localStorage.removeItem('noteDraft');
+      localStorage.removeItem(draftKey);
       fetchNotes().catch(console.error);
     } catch {
       toast.error(editId ? 'Failed to update note' : 'Failed to create note');
@@ -291,7 +317,8 @@ const Dashboard = () => {
   };
 
   const handleExportSingleWord = (note) => {
-    const docHtml = `<html><head><meta charset="utf-8"></head><body><h2>${note.title || 'Untitled'}</h2><div>${formatNoteContent(note.content)}</div></body></html>`;
+    const safeTitle = escapeHtml(note.title || 'Untitled');
+    const docHtml = `<html><head><meta charset="utf-8"></head><body><h2>${safeTitle}</h2><div>${formatNoteContent(note.content)}</div></body></html>`;
     const blob = new Blob([docHtml], { type: 'application/msword' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -306,7 +333,7 @@ const Dashboard = () => {
     const htmlContent = notes
       .map(
         (n) =>
-          `<h2>${n.title || 'Untitled'}</h2><div>${formatNoteContent(n.content)}</div><hr/>`
+          `<h2>${escapeHtml(n.title || 'Untitled')}</h2><div>${formatNoteContent(n.content)}</div><hr/>`
       )
       .join('');
     const docHtml = `<html><head><meta charset="utf-8"></head><body>${htmlContent}</body></html>`;
@@ -393,10 +420,13 @@ const Dashboard = () => {
   const getPlainText = (html) => {
     if (typeof html !== 'string') return '';
     if (!htmlPattern.test(html)) return html;
+    const withSpaces = html
+      .replace(/<br\s*\/?>/gi, ' ')
+      .replace(/<\/(p|div|li|h[1-6]|blockquote)>/gi, ' ');
     let text = '';
     let inTag = false;
-    for (let i = 0; i < html.length; i += 1) {
-      const ch = html[i];
+    for (let i = 0; i < withSpaces.length; i += 1) {
+      const ch = withSpaces[i];
       if (ch === '<') inTag = true;
       else if (ch === '>') inTag = false;
       else if (!inTag) text += ch;
