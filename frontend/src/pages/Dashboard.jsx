@@ -1310,13 +1310,15 @@ const Dashboard = () => {
                         </div>
 
                         {noteTags.length > 0 && (
-                          <div className="flex flex-wrap items-center gap-1.5 mt-3">
-                            {noteTags.map((tag) => (
+                          <div className="note-tag-cluster">
+                            {noteTags.map((tag, index) => (
                               <span
                                 key={tag}
-                                className="inline-flex items-center gap-1 h-6 px-2 rounded-full bg-panel border border-line text-[11px] font-medium text-muted"
+                                className="note-tag-chip"
+                                style={{
+                                  '--tag-tilt': `${[-2.2, 1.4, -1.1, 2][index % 4]}deg`,
+                                }}
                               >
-                                <Tag className="w-3 h-3" />
                                 {tag}
                               </span>
                             ))}
