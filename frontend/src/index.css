@@ -372,59 +372,185 @@ body {
 }
 
 .note-card[data-color='rose'] {
-  --note-label: #fb7185;
+  --note-label: #a95557;
+  --note-surface: #fbefee;
+  --note-border: #ecd4d2;
 }
 
 .note-card[data-color='amber'] {
-  --note-label: #fbbf24;
+  --note-label: #96651f;
+  --note-surface: #fbf4e5;
+  --note-border: #eadab8;
 }
 
 .note-card[data-color='emerald'] {
-  --note-label: #34d399;
+  --note-label: #2c755b;
+  --note-surface: #ebf4ee;
+  --note-border: #c7ddcf;
 }
 
 .note-card[data-color='sky'] {
-  --note-label: #38bdf8;
+  --note-label: #2f7196;
+  --note-surface: #ebf2f8;
+  --note-border: #c8d9e6;
 }
 
 .note-card[data-color='violet'] {
-  --note-label: #a78bfa;
+  --note-label: #6752a0;
+  --note-surface: #f1eef8;
+  --note-border: #d6cfe8;
+}
+
+.dark .note-card[data-color='rose'] {
+  --note-label: #e5a6a6;
+  --note-surface: #2d2323;
+  --note-border: #513b3c;
+}
+
+.dark .note-card[data-color='amber'] {
+  --note-label: #ddb575;
+  --note-surface: #2c271f;
+  --note-border: #4f4533;
+}
+
+.dark .note-card[data-color='emerald'] {
+  --note-label: #7ac5a7;
+  --note-surface: #1e2a25;
+  --note-border: #344c40;
+}
+
+.dark .note-card[data-color='sky'] {
+  --note-label: #7db9dd;
+  --note-surface: #1d2730;
+  --note-border: #324659;
+}
+
+.dark .note-card[data-color='violet'] {
+  --note-label: #b3a1e6;
+  --note-surface: #272333;
+  --note-border: #423b59;
 }
 
 .note-card:not([data-color='none']) {
-  background-color: color-mix(in srgb, var(--note-label) 18%, var(--card));
+  background-color: var(--note-surface);
   background-image: none;
-  border-color: color-mix(in srgb, var(--note-label) 45%, var(--line));
+  border-color: var(--note-border);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.6),
+    0 1px 2px rgba(36, 31, 26, 0.04),
+    0 20px 38px -30px color-mix(in srgb, var(--note-label) 58%, rgba(36, 31, 26, 0.42));
 }
 
 .dark .note-card:not([data-color='none']) {
-  background-color: color-mix(in srgb, var(--note-label) 15%, var(--card));
-  border-color: color-mix(in srgb, var(--note-label) 38%, var(--line));
-}
-
-.note-card:not([data-color='none']) .note-icon {
-  background: color-mix(in srgb, var(--note-label) 24%, var(--card));
-  border-color: color-mix(in srgb, var(--note-label) 48%, var(--line));
-  color: var(--note-label);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 8px 16px -12px color-mix(in srgb, var(--note-label) 45%, transparent);
-}
-
-.dark .note-card:not([data-color='none']) .note-icon {
-  background: color-mix(in srgb, var(--note-label) 20%, var(--card));
-  border-color: color-mix(in srgb, var(--note-label) 45%, var(--line));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    0 1px 2px rgba(0, 0, 0, 0.32),
+    0 20px 38px -28px rgba(0, 0, 0, 0.78);
 }
 
 .note-card:not([data-color='none']):hover {
-  border-color: color-mix(in srgb, var(--note-label) 68%, var(--line));
+  border-color: color-mix(in srgb, var(--note-label) 48%, var(--note-border));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.65),
+    0 22px 42px -28px color-mix(in srgb, var(--note-label) 66%, rgba(36, 31, 26, 0.45));
+}
+
+.dark .note-card:not([data-color='none']):hover {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    0 24px 42px -28px rgba(0, 0, 0, 0.85);
+}
+
+.note-card:not([data-color='none']) .note-icon {
+  background: color-mix(in srgb, var(--card) 58%, var(--note-surface));
+  border-color: color-mix(in srgb, var(--note-label) 26%, var(--note-border));
+  color: var(--note-label);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.6),
+    0 8px 14px -12px color-mix(in srgb, var(--note-label) 42%, transparent);
+}
+
+.dark .note-card:not([data-color='none']) .note-icon {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 8px 14px -12px rgba(0, 0, 0, 0.7);
+}
+
+.note-card:not([data-color='none']):hover .note-icon {
+  border-color: color-mix(in srgb, var(--note-label) 48%, var(--note-border));
 }
 
 .note-card:not([data-color='none'])::before {
   background: var(--note-label);
-  width: 58px;
+  width: 46px;
+  height: 3px;
 }
 
 .note-card:not([data-color='none']):hover::before {
-  width: 110px;
+  width: 88px;
+}
+
+.note-card:not([data-color='none']) .note-pin-btn {
+  background: color-mix(in srgb, var(--card) 45%, transparent);
+  border-color: color-mix(in srgb, var(--note-label) 20%, var(--note-border));
+  color: color-mix(in srgb, var(--note-label) 52%, var(--muted));
+}
+
+.note-card:not([data-color='none']) .note-pin-btn:hover {
+  background: color-mix(in srgb, var(--card) 72%, transparent);
+  border-color: color-mix(in srgb, var(--note-label) 40%, var(--note-border));
+  color: var(--note-label);
+}
+
+.note-card:not([data-color='none']) .note-pin-btn.is-pinned {
+  background: var(--note-label);
+  border-color: var(--note-label);
+  color: #ffffff;
+}
+
+.dark .note-card:not([data-color='none']) .note-pin-btn.is-pinned {
+  color: #1b1714;
+}
+
+.note-card:not([data-color='none']) .note-pinned-badge {
+  background: color-mix(in srgb, var(--note-label) 15%, var(--card));
+  color: color-mix(in srgb, var(--note-label) 82%, var(--ink));
+}
+
+.note-card:not([data-color='none']) .note-card-footer {
+  border-color: color-mix(in srgb, var(--note-label) 16%, transparent);
+}
+
+.note-card:not([data-color='none']) .note-word-count {
+  background: color-mix(in srgb, var(--card) 48%, transparent);
+  border-color: color-mix(in srgb, var(--note-label) 18%, var(--note-border));
+  color: color-mix(in srgb, var(--ink) 55%, var(--muted));
+}
+
+.dark .note-card:not([data-color='none']) .note-word-count {
+  background: rgba(0, 0, 0, 0.2);
+  color: color-mix(in srgb, var(--ink) 70%, var(--muted));
+}
+
+.note-card:not([data-color='none']) .note-edit-btn {
+  background: color-mix(in srgb, var(--note-label) 14%, var(--card));
+  border: 1px solid color-mix(in srgb, var(--note-label) 22%, transparent);
+  color: color-mix(in srgb, var(--note-label) 78%, var(--ink));
+}
+
+.note-card:not([data-color='none']) .note-edit-btn:hover {
+  background: color-mix(in srgb, var(--note-label) 22%, var(--card));
+  opacity: 1;
+}
+
+.dark .note-card:not([data-color='none']) .note-edit-btn {
+  background: color-mix(in srgb, var(--note-label) 16%, transparent);
+  border-color: color-mix(in srgb, var(--note-label) 24%, transparent);
+  color: color-mix(in srgb, var(--note-label) 55%, var(--ink));
+}
+
+.dark .note-card:not([data-color='none']) .note-edit-btn:hover {
+  background: color-mix(in srgb, var(--note-label) 24%, transparent);
 }
 
 @media (prefers-reduced-motion: reduce) {

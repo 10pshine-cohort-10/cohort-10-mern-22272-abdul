@@ -1272,9 +1272,9 @@ const Dashboard = () => {
                                   disabled={pinningId === note._id}
                                   aria-label={note.isPinned ? 'Unpin note' : 'Pin note'}
                                   title={note.isPinned ? 'Unpin note' : 'Pin note'}
-                                  className={`no-print inline-flex items-center justify-center w-8 h-8 rounded-lg border transition cursor-pointer shrink-0 disabled:opacity-50 ${
+                                  className={`note-pin-btn no-print inline-flex items-center justify-center w-8 h-8 rounded-lg border transition cursor-pointer shrink-0 disabled:opacity-50 ${
                                     note.isPinned
-                                      ? 'bg-accent-soft border-line text-accent'
+                                      ? 'is-pinned bg-accent-soft border-line text-accent'
                                       : 'bg-card border-line text-muted hover:text-ink hover:bg-panel'
                                   }`}
                                 >
@@ -1299,7 +1299,7 @@ const Dashboard = () => {
                                     : formatTimestamp(note.updatedAt || note.createdAt)}
                                 </p>
                                 {note.isPinned && !isTrashView && (
-                                  <span className="inline-flex items-center gap-1 h-5 px-1.5 rounded-full bg-accent-soft text-accent text-[10px] font-semibold uppercase tracking-wide">
+                                  <span className="note-pinned-badge inline-flex items-center gap-1 h-5 px-1.5 rounded-full bg-accent-soft text-accent text-[10px] font-semibold uppercase tracking-wide">
                                     <Pin className="w-2.5 h-2.5" />
                                     Pinned
                                   </span>
@@ -1332,14 +1332,14 @@ const Dashboard = () => {
                       </div>
 
                       <div
-                        className={`no-print flex items-center gap-2 ${
+                        className={`note-card-footer no-print flex items-center gap-2 ${
                           viewMode === 'list'
                             ? 'shrink-0 justify-end pt-4 border-t border-line sm:justify-start sm:pt-0 sm:border-t-0 sm:border-l sm:pl-5 sm:flex-col sm:items-stretch sm:w-32'
                             : 'mt-5 pt-4 border-t border-line/80 justify-between'
                         }`}
                       >
                         {viewMode === 'grid' && (
-                          <span className="inline-flex items-center h-7 px-2.5 rounded-full bg-canvas border border-line text-[11px] font-medium text-muted">
+                          <span className="note-word-count inline-flex items-center h-7 px-2.5 rounded-full bg-canvas border border-line text-[11px] font-medium text-muted">
                             {noteWordCount} {noteWordCount === 1 ? 'word' : 'words'}
                           </span>
                         )}
@@ -1353,7 +1353,7 @@ const Dashboard = () => {
                               <button
                                 type="button"
                                 onClick={() => handleRestore(note._id)}
-                                className={`${cardActionClass} bg-accent-soft text-accent hover:opacity-80 ${listButtonClass}`}
+                                className={`${cardActionClass} note-edit-btn bg-accent-soft text-accent hover:opacity-80 ${listButtonClass}`}
                               >
                                 <RotateCcw className="w-3.5 h-3.5" />
                                 Restore
@@ -1373,7 +1373,7 @@ const Dashboard = () => {
                               <button
                                 type="button"
                                 onClick={() => handleEditClick(note)}
-                                className={`${cardActionClass} bg-accent-soft text-accent hover:opacity-80 ${listButtonClass}`}
+                                className={`${cardActionClass} note-edit-btn bg-accent-soft text-accent hover:opacity-80 ${listButtonClass}`}
                               >
                                 <Pencil className="w-3.5 h-3.5" />
                                 Edit
