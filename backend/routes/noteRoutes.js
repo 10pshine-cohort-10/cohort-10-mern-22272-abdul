@@ -10,6 +10,11 @@ router.get(
   noteController.getNotes
 );
 
+router.get(
+  "/trash",
+  authMiddleware,
+  noteController.getTrashNotes
+);
 
 router.post(
   "/",
@@ -17,13 +22,29 @@ router.post(
   noteController.createNote
 );
 
-
 router.put(
   "/:id",
   authMiddleware,
   noteController.updateNote
 );
 
+router.patch(
+  "/:id/pin",
+  authMiddleware,
+  noteController.togglePin
+);
+
+router.patch(
+  "/:id/restore",
+  authMiddleware,
+  noteController.restoreNote
+);
+
+router.delete(
+  "/:id/permanent",
+  authMiddleware,
+  noteController.permanentDeleteNote
+);
 
 router.delete(
   "/:id",

@@ -27,6 +27,11 @@ import {
   ArrowUpDown,
   Check,
   ChevronDown,
+  Pin,
+  PinOff,
+  RotateCcw,
+  Tag,
+  Palette,
 } from 'lucide-react';
 import api from '../services/api';
 import { exportNotePdf, exportNotesPdf } from '../utils/pdf';
@@ -42,6 +47,45 @@ const sortOptions = [
   { value: 'newest', label: 'Newest first' },
   { value: 'oldest', label: 'Oldest first' },
 ];
+
+const MAX_TAGS = 10;
+const MAX_TAG_LENGTH = 30;
+
+const colorLabelOptions = [
+  { value: 'none', label: 'No color', swatch: 'bg-line' },
+  { value: 'rose', label: 'Rose', swatch: 'bg-rose-400' },
+  { value: 'amber', label: 'Amber', swatch: 'bg-amber-400' },
+  { value: 'emerald', label: 'Emerald', swatch: 'bg-emerald-400' },
+  { value: 'sky', label: 'Sky', swatch: 'bg-sky-400' },
+  { value: 'violet', label: 'Violet', swatch: 'bg-violet-400' },
+];
+
+const getColorOption = (value) =>
+  colorLabelOptions.find((option) => option.value === value) || colorLabelOptions[0];
+
+const mergeTags = (existing, rawValue) => {
+  const next = [...existing];
+  let error = '';
+  rawValue
+    .split(',')
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .forEach((part) => {
+      if (error) return;
+      if (part.length > MAX_TAG_LENGTH) {
+        error = `Tags must be ${MAX_TAG_LENGTH} characters or fewer`;
+        return;
+      }
+      if (next.length >= MAX_TAGS) {
+        error = `A note can have at most ${MAX_TAGS} tags`;
+        return;
+      }
+      if (!next.some((tag) => tag.toLowerCase() === part.toLowerCase())) {
+        next.push(part);
+      }
+    });
+  return { tags: next, error };
+};
 
 const editorModules = {
   toolbar: [
@@ -138,9 +182,19 @@ const ensureSession = (session) => {
 const readDraft = (key) => {
   try {
     const saved = JSON.parse(localStorage.getItem(key) || 'null');
-    return { title: saved?.title || '', content: saved?.content || '' };
+    const savedColor = colorLabelOptions.some((option) => option.value === saved?.colorLabel)
+      ? saved.colorLabel
+      : 'none';
+    return {
+      title: saved?.title || '',
+      content: saved?.content || '',
+      tags: Array.isArray(saved?.tags)
+        ? saved.tags.filter((tag) => typeof tag === 'string' && tag.trim()).slice(0, MAX_TAGS)
+        : [],
+      colorLabel: savedColor,
+    };
   } catch {
-    return { title: '', content: '' };
+    return { title: '', content: '', tags: [], colorLabel: 'none' };
   }
 };
 
@@ -152,8 +206,13 @@ const Dashboard = () => {
   }));
   const draftKey = session.userId ? `noteDraft_${session.userId}` : 'noteDraft';
   const [notes, setNotes] = useState([]);
+  const [trashedNotes, setTrashedNotes] = useState([]);
+  const [activeView, setActiveView] = useState('notes');
   const [title, setTitle] = useState(() => readDraft(draftKey).title);
   const [content, setContent] = useState(() => readDraft(draftKey).content);
+  const [tags, setTags] = useState(() => readDraft(draftKey).tags);
+  const [tagInput, setTagInput] = useState('');
+  const [colorLabel, setColorLabel] = useState(() => readDraft(draftKey).colorLabel);
   const [editId, setEditId] = useState(null);
   const [isEditorOpen, setIsEditorOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -165,10 +224,12 @@ const Dashboard = () => {
   const [sortOpen, setSortOpen] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [deleteTargetId, setDeleteTargetId] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [pinningId, setPinningId] = useState(null);
   const fileInputRef = useRef(null);
   const searchInputRef = useRef(null);
   const notesVersionRef = useRef(0);
+  const trashVersionRef = useRef(0);
   const editorDialogRef = useFocusTrap(isEditorOpen);
 
   const navigate = useNavigate();
@@ -196,6 +257,40 @@ const Dashboard = () => {
     }
   };
 
+  const fetchTrash = async () => {
+    if (!ensureSession(session)) return;
+    const versionAtStart = trashVersionRef.current;
+    try {
+      const res = await api.get('/notes/trash');
+      if (!ensureSession(session)) return;
+      if (trashVersionRef.current === versionAtStart) {
+        setTrashedNotes(res.data);
+      } else {
+        await fetchTrash();
+      }
+    } catch (error) {
+      if (error.response?.status === 401 || error.response?.status === 403) {
+        localStorage.removeItem('token');
+        navigate('/login');
+        window.location.reload();
+      }
+    }
+  };
+
+  const resetAfterNoteRemoved = (removedId) => {
+    setEditId((current) => {
+      if (current !== removedId) return current;
+      const draft = readDraft(draftKey);
+      setTitle(draft.title);
+      setContent(draft.content);
+      setTags(draft.tags);
+      setColorLabel(draft.colorLabel);
+      setTagInput('');
+      setIsEditorOpen(false);
+      return null;
+    });
+  };
+
   useEffect(() => {
     const token = localStorage.getItem('token');
     if (!token) {
@@ -204,6 +299,7 @@ const Dashboard = () => {
     }
 
     fetchNotes().catch(console.error);
+    fetchTrash().catch(console.error);
 
     const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
     const socketUrl = apiUrl.replace(/\/api\/?$/, '');
@@ -213,6 +309,7 @@ const Dashboard = () => {
 
     socket.on('connect', () => {
       fetchNotes().catch(console.error);
+      fetchTrash().catch(console.error);
     });
 
     socket.on('note:created', (newNote) => {
@@ -227,22 +324,47 @@ const Dashboard = () => {
       if (!ensureSession(session)) return;
       notesVersionRef.current += 1;
       setNotes((prev) =>
+        prev.some((n) => n._id === updatedNote._id)
+          ? prev.map((n) => (n._id === updatedNote._id ? updatedNote : n))
+          : prev
+      );
+      setTrashedNotes((prev) =>
         prev.map((n) => (n._id === updatedNote._id ? updatedNote : n))
+      );
+    });
+
+    socket.on('note:trashed', (trashedNote) => {
+      if (!ensureSession(session)) return;
+      notesVersionRef.current += 1;
+      trashVersionRef.current += 1;
+      setNotes((prev) => prev.filter((n) => n._id !== trashedNote._id));
+      setTrashedNotes((prev) =>
+        prev.some((n) => n._id === trashedNote._id)
+          ? prev.map((n) => (n._id === trashedNote._id ? trashedNote : n))
+          : [trashedNote, ...prev]
+      );
+      resetAfterNoteRemoved(trashedNote._id);
+    });
+
+    socket.on('note:restored', (restoredNote) => {
+      if (!ensureSession(session)) return;
+      notesVersionRef.current += 1;
+      trashVersionRef.current += 1;
+      setTrashedNotes((prev) => prev.filter((n) => n._id !== restoredNote._id));
+      setNotes((prev) =>
+        prev.some((n) => n._id === restoredNote._id)
+          ? prev.map((n) => (n._id === restoredNote._id ? restoredNote : n))
+          : [restoredNote, ...prev]
       );
     });
 
     socket.on('note:deleted', (deletedId) => {
       if (!ensureSession(session)) return;
       notesVersionRef.current += 1;
+      trashVersionRef.current += 1;
       setNotes((prev) => prev.filter((n) => n._id !== deletedId));
-      setEditId((current) => {
-        if (current !== deletedId) return current;
-        const draft = readDraft(draftKey);
-        setTitle(draft.title);
-        setContent(draft.content);
-        setIsEditorOpen(false);
-        return null;
-      });
+      setTrashedNotes((prev) => prev.filter((n) => n._id !== deletedId));
+      resetAfterNoteRemoved(deletedId);
     });
 
     return () => {
@@ -265,12 +387,17 @@ const Dashboard = () => {
 
   useEffect(() => {
     if (editId) return;
-    if (title.trim() || !isNoteContentEmpty(content)) {
-      localStorage.setItem(draftKey, JSON.stringify({ title, content }));
+    if (
+      title.trim() ||
+      !isNoteContentEmpty(content) ||
+      tags.length > 0 ||
+      colorLabel !== 'none'
+    ) {
+      localStorage.setItem(draftKey, JSON.stringify({ title, content, tags, colorLabel }));
     } else {
       localStorage.removeItem(draftKey);
     }
-  }, [title, content, editId, draftKey]);
+  }, [title, content, tags, colorLabel, editId, draftKey]);
 
   useEffect(() => {
     localStorage.setItem('notesViewMode', viewMode);
@@ -282,7 +409,11 @@ const Dashboard = () => {
       setEditId(null);
       setTitle(draft.title);
       setContent(draft.content);
+      setTags(draft.tags);
+      setColorLabel(draft.colorLabel);
+      setTagInput('');
     }
+    setActiveView('notes');
     setSidebarOpen(false);
     setIsEditorOpen(true);
   };
@@ -294,6 +425,9 @@ const Dashboard = () => {
       setEditId(null);
       setTitle(draft.title);
       setContent(draft.content);
+      setTags(draft.tags);
+      setColorLabel(draft.colorLabel);
+      setTagInput('');
     }
   };
 
@@ -315,6 +449,17 @@ const Dashboard = () => {
       return;
     }
 
+    const tagResult = mergeTags(tags, tagInput);
+    if (tagResult.error) {
+      toast.error(tagResult.error);
+      return;
+    }
+    const noteTags = tagResult.tags;
+    if (noteTags.length !== tags.length) {
+      setTags(noteTags);
+    }
+    setTagInput('');
+
     setIsSubmitting(true);
     if (!ensureSession(session)) {
       setIsSubmitting(false);
@@ -329,16 +474,25 @@ const Dashboard = () => {
 
     try {
       if (editId) {
-        await api.put(`/notes/${encodeURIComponent(editId)}`, { title, content });
+        await api.put(`/notes/${encodeURIComponent(editId)}`, {
+          title,
+          content,
+          tags: noteTags,
+          colorLabel,
+        });
         toast.updated('Your note has been updated successfully.');
       } else {
-        await api.post('/notes', { title, content });
+        await api.post('/notes', { title, content, tags: noteTags, colorLabel });
         toast.success('Your new note has been saved successfully.');
       }
       setTitle('');
       setContent('');
+      setTags([]);
+      setColorLabel('none');
+      setTagInput('');
       setEditId(null);
       setIsEditorOpen(false);
+      setActiveView('notes');
       localStorage.removeItem(draftKey);
       fetchNotes().catch(console.error);
     } catch {
@@ -365,6 +519,9 @@ const Dashboard = () => {
         .join('');
     }
     setContent(editableContent);
+    setTags(Array.isArray(note.tags) ? note.tags : []);
+    setColorLabel(getColorOption(note.colorLabel).value);
+    setTagInput('');
     setSidebarOpen(false);
     setIsEditorOpen(true);
   };
@@ -374,29 +531,122 @@ const Dashboard = () => {
       toast.error('Invalid Note ID');
       return;
     }
-    setDeleteTargetId(id);
+    setDeleteTarget({ id, permanent: false });
+  };
+
+  const handlePermanentDelete = (id) => {
+    if (!/^[0-9a-fA-F]{24}$/.test(id)) {
+      toast.error('Invalid Note ID');
+      return;
+    }
+    setDeleteTarget({ id, permanent: true });
   };
 
   const confirmDelete = async () => {
-    const id = deleteTargetId;
-    setDeleteTargetId(null);
-    if (!id) return;
+    const target = deleteTarget;
+    setDeleteTarget(null);
+    if (!target) return;
     if (!ensureSession(session)) return;
 
+    const { id, permanent } = target;
+
     try {
-      await api.delete(`/notes/${encodeURIComponent(id)}`);
-      if (editId === id) {
-        closeEditor();
+      if (permanent) {
+        await api.delete(`/notes/${encodeURIComponent(id)}/permanent`);
+        trashVersionRef.current += 1;
+        setTrashedNotes((prev) => prev.filter((n) => n._id !== id));
+        toast.deleted('Your note has been deleted permanently.');
+      } else {
+        const res = await api.delete(`/notes/${encodeURIComponent(id)}`);
+        const trashedNote = res.data?.note;
+        notesVersionRef.current += 1;
+        trashVersionRef.current += 1;
+        setNotes((prev) => prev.filter((n) => n._id !== id));
+        if (trashedNote) {
+          setTrashedNotes((prev) =>
+            prev.some((n) => n._id === id)
+              ? prev.map((n) => (n._id === id ? trashedNote : n))
+              : [trashedNote, ...prev]
+          );
+        }
+        if (editId === id) {
+          closeEditor();
+        }
+        toast.deleted('Note moved to Trash. You can restore it later.');
       }
-      await fetchNotes().catch(console.error);
-      toast.deleted('Your note has been deleted permanently.');
       window.setTimeout(() => {
         if (document.activeElement === document.body) {
           searchInputRef.current?.focus();
         }
       }, 0);
     } catch {
-      toast.error('Failed to delete note');
+      toast.error(
+        permanent ? 'Failed to delete note permanently' : 'Failed to move note to trash'
+      );
+    }
+  };
+
+  const handleRestore = async (id) => {
+    if (!/^[0-9a-fA-F]{24}$/.test(id)) {
+      toast.error('Invalid Note ID');
+      return;
+    }
+    if (!ensureSession(session)) return;
+
+    try {
+      const res = await api.patch(`/notes/${encodeURIComponent(id)}/restore`);
+      const restoredNote = res.data;
+      notesVersionRef.current += 1;
+      trashVersionRef.current += 1;
+      setTrashedNotes((prev) => prev.filter((n) => n._id !== id));
+      if (restoredNote?._id) {
+        setNotes((prev) =>
+          prev.some((n) => n._id === id)
+            ? prev.map((n) => (n._id === id ? restoredNote : n))
+            : [restoredNote, ...prev]
+        );
+      }
+      toast.success('Note restored successfully.');
+    } catch {
+      toast.error('Failed to restore note');
+    }
+  };
+
+  const handleTogglePin = async (note) => {
+    if (!/^[0-9a-fA-F]{24}$/.test(note._id) || pinningId) return;
+    if (!ensureSession(session)) return;
+
+    const nextPinned = !note.isPinned;
+    setPinningId(note._id);
+    try {
+      const res = await api.patch(`/notes/${encodeURIComponent(note._id)}/pin`, {
+        isPinned: nextPinned,
+      });
+      notesVersionRef.current += 1;
+      setNotes((prev) =>
+        prev.map((n) => (n._id === note._id ? { ...n, ...res.data } : n))
+      );
+      toast.updated(nextPinned ? 'Note pinned to top.' : 'Note unpinned.');
+    } catch {
+      toast.error(nextPinned ? 'Failed to pin note' : 'Failed to unpin note');
+    } finally {
+      setPinningId(null);
+    }
+  };
+
+  const addTag = () => {
+    const result = mergeTags(tags, tagInput);
+    if (result.error) toast.error(result.error);
+    if (result.tags.length !== tags.length) setTags(result.tags);
+    setTagInput('');
+  };
+
+  const handleTagKeyDown = (e) => {
+    if (e.key === 'Enter' || e.key === ',') {
+      e.preventDefault();
+      addTag();
+    } else if (e.key === 'Backspace' && !tagInput && tags.length > 0) {
+      setTags((prev) => prev.slice(0, -1));
     }
   };
 
@@ -442,11 +692,21 @@ const Dashboard = () => {
   };
 
   const handleExport = () => {
-    const data = notes.map(({ title: noteTitle, content: noteContent, createdAt }) => ({
-      title: noteTitle,
-      content: noteContent,
-      createdAt,
-    }));
+    const data = notes.map(
+      ({
+        title: noteTitle,
+        content: noteContent,
+        createdAt,
+        tags: noteTags,
+        colorLabel: noteColorLabel,
+      }) => ({
+        title: noteTitle,
+        content: noteContent,
+        createdAt,
+        tags: Array.isArray(noteTags) ? noteTags : [],
+        colorLabel: noteColorLabel || 'none',
+      })
+    );
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -479,9 +739,16 @@ const Dashboard = () => {
         const isLegacyEmpty =
           item?.content == null || (contentIsString && isNoteContentEmpty(item.content));
         if (hasTitle && (hasValidContent || isLegacyEmpty)) {
+          const importTags = Array.isArray(item?.tags)
+            ? item.tags
+                .filter((tag) => typeof tag === 'string' && tag.trim())
+                .slice(0, MAX_TAGS)
+            : [];
           await api.post('/notes', {
             title: item.title.trim(),
             content: hasValidContent ? item.content : '<p>No content</p>',
+            tags: importTags,
+            colorLabel: getColorOption(item?.colorLabel).value,
           });
           importedCount += 1;
         } else {
@@ -534,21 +801,64 @@ const Dashboard = () => {
   const plainEditorText = getPlainText(content).trim();
   const wordCount = plainEditorText ? plainEditorText.split(/\s+/).length : 0;
   const charCount = plainEditorText.length;
-  const hasDraft = Boolean(!editId && (title.trim() || !isNoteContentEmpty(content)));
+  const hasDraft = Boolean(
+    !editId &&
+      (title.trim() ||
+        !isNoteContentEmpty(content) ||
+        tags.length > 0 ||
+        colorLabel !== 'none')
+  );
+
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const matchesSearch = (note) => {
+    if (!normalizedQuery) return true;
+    const titleMatch = (note.title || '').toLowerCase().includes(normalizedQuery);
+    const contentMatch = getPlainText(note.content || '').toLowerCase().includes(normalizedQuery);
+    const tagMatch =
+      Array.isArray(note.tags) &&
+      note.tags.some((tag) => tag.toLowerCase().includes(normalizedQuery));
+    return titleMatch || contentMatch || tagMatch;
+  };
 
   const filteredNotes = notes
-    .filter((note) => {
-      const q = searchQuery.trim().toLowerCase();
-      if (!q) return true;
-      const titleMatch = (note.title || '').toLowerCase().includes(q);
-      const contentMatch = getPlainText(note.content || '').toLowerCase().includes(q);
-      return titleMatch || contentMatch;
-    })
+    .filter(matchesSearch)
     .sort((a, b) => {
+      const pinDiff = Number(Boolean(b.isPinned)) - Number(Boolean(a.isPinned));
+      if (pinDiff !== 0) return pinDiff;
       const dateA = new Date(a.createdAt || 0).getTime();
       const dateB = new Date(b.createdAt || 0).getTime();
       return sortOrder === 'newest' ? dateB - dateA : dateA - dateB;
     });
+
+  const filteredTrashNotes = trashedNotes
+    .filter(matchesSearch)
+    .sort(
+      (a, b) => new Date(b.deletedAt || 0).getTime() - new Date(a.deletedAt || 0).getTime()
+    );
+
+  const isTrashView = activeView === 'trash';
+  const visibleNotes = isTrashView ? filteredTrashNotes : filteredNotes;
+  const viewTotalCount = isTrashView ? trashedNotes.length : notes.length;
+
+  const switchView = (view) => {
+    setActiveView(view);
+    setSortOpen(false);
+    setSidebarOpen(false);
+  };
+
+  let emptyTitle = 'No notes yet';
+  let emptyMessage = 'Create your first note to get started.';
+  if (viewTotalCount > 0) {
+    emptyTitle = 'No notes match your search';
+    emptyMessage = 'Try a different keyword or clear the search.';
+  }
+  if (isTrashView) {
+    emptyTitle = viewTotalCount === 0 ? 'Trash is empty' : 'No trashed notes match your search';
+    emptyMessage =
+      viewTotalCount === 0
+        ? 'Deleted notes will appear here so you can restore them.'
+        : 'Try a different keyword or clear the search.';
+  }
 
   const userInitial = (user?.name || 'U').trim().charAt(0).toUpperCase();
 
@@ -605,15 +915,42 @@ const Dashboard = () => {
             <p className="px-2 text-[11px] font-semibold text-muted uppercase tracking-wider mb-2">
               Workspace
             </p>
-            <div className="flex items-center justify-between px-3 h-9 rounded-lg bg-card border border-line text-ink text-sm font-medium">
+            <button
+              type="button"
+              onClick={() => switchView('notes')}
+              aria-current={!isTrashView ? 'page' : undefined}
+              className={`w-full flex items-center justify-between px-3 h-9 rounded-lg border text-sm font-medium transition cursor-pointer ${
+                !isTrashView
+                  ? 'bg-card border-line text-ink'
+                  : 'border-transparent text-muted hover:bg-card hover:text-ink'
+              }`}
+            >
               <span className="inline-flex items-center gap-2.5">
-                <FileText className="w-4 h-4 text-accent" />
+                <FileText className={`w-4 h-4 ${!isTrashView ? 'text-accent' : ''}`} />
                 All Notes
               </span>
               <span className="text-[11px] px-1.5 py-0.5 rounded-md bg-panel text-muted">
                 {notes.length}
               </span>
-            </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => switchView('trash')}
+              aria-current={isTrashView ? 'page' : undefined}
+              className={`w-full flex items-center justify-between px-3 h-9 rounded-lg border text-sm font-medium transition cursor-pointer ${
+                isTrashView
+                  ? 'bg-card border-line text-ink'
+                  : 'border-transparent text-muted hover:bg-card hover:text-ink'
+              }`}
+            >
+              <span className="inline-flex items-center gap-2.5">
+                <Trash2 className={`w-4 h-4 ${isTrashView ? 'text-danger' : ''}`} />
+                Trash
+              </span>
+              <span className="text-[11px] px-1.5 py-0.5 rounded-md bg-panel text-muted">
+                {trashedNotes.length}
+              </span>
+            </button>
           </nav>
 
           <div className="space-y-0.5">
@@ -721,10 +1058,12 @@ const Dashboard = () => {
                 </button>
                 <div className="min-w-0">
                   <h1 className="text-lg font-semibold text-ink tracking-tight truncate">
-                    My Notes
+                    {isTrashView ? 'Trash' : 'My Notes'}
                   </h1>
                   <p className="text-xs text-muted">
-                    {filteredNotes.length} {filteredNotes.length === 1 ? 'note' : 'notes'}
+                    {isTrashView
+                      ? `${visibleNotes.length} deleted ${visibleNotes.length === 1 ? 'note' : 'notes'}`
+                      : `${visibleNotes.length} ${visibleNotes.length === 1 ? 'note' : 'notes'}`}
                   </p>
                 </div>
               </div>
@@ -744,7 +1083,7 @@ const Dashboard = () => {
                 <input
                   ref={searchInputRef}
                   type="text"
-                  placeholder="Search notes..."
+                  placeholder={isTrashView ? 'Search trash...' : 'Search notes...'}
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className="w-full h-9 pl-9 pr-9 text-sm bg-card border border-line rounded-lg text-ink placeholder:text-muted/70 focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/15 transition"
@@ -762,6 +1101,7 @@ const Dashboard = () => {
               </div>
 
               <div className="flex items-center justify-end gap-2">
+                {!isTrashView && (
                 <div
                   className="relative"
                   onKeyDown={(e) => {
@@ -825,6 +1165,7 @@ const Dashboard = () => {
                     </>
                   )}
                 </div>
+                )}
 
                 <div className="inline-flex h-9 rounded-lg border border-line bg-card overflow-hidden">
                   <button
@@ -861,20 +1202,18 @@ const Dashboard = () => {
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-6xl w-full mx-auto">
           <section>
-            {filteredNotes.length === 0 ? (
+            {visibleNotes.length === 0 ? (
               <div className="bg-card rounded-xl border border-dashed border-line px-6 py-16 text-center">
-                <div className="w-11 h-11 mx-auto rounded-full bg-panel text-muted flex items-center justify-center mb-3">
-                  <FileText className="w-5 h-5" />
+                <div
+                  className={`w-11 h-11 mx-auto rounded-full bg-panel flex items-center justify-center mb-3 ${
+                    isTrashView ? 'text-danger' : 'text-muted'
+                  }`}
+                >
+                  {isTrashView ? <Trash2 className="w-5 h-5" /> : <FileText className="w-5 h-5" />}
                 </div>
-                <p className="text-sm font-medium text-ink">
-                  {notes.length === 0 ? 'No notes yet' : 'No notes match your search'}
-                </p>
-                <p className="text-sm text-muted mt-1">
-                  {notes.length === 0
-                    ? 'Create your first note to get started.'
-                    : 'Try a different keyword or clear the search.'}
-                </p>
-                {notes.length === 0 && (
+                <p className="text-sm font-medium text-ink">{emptyTitle}</p>
+                <p className="text-sm text-muted mt-1">{emptyMessage}</p>
+                {!isTrashView && viewTotalCount === 0 && (
                   <button
                     type="button"
                     onClick={openCreateEditor}
@@ -893,13 +1232,16 @@ const Dashboard = () => {
                     : 'flex flex-col gap-3'
                 }
               >
-                {filteredNotes.map((note) => {
+                {visibleNotes.map((note) => {
                   const plainText = getPlainText(note.content || '').trim();
                   const noteWordCount = plainText ? plainText.split(/\s+/).length : 0;
                   const listButtonClass = viewMode === 'list' ? 'sm:w-full sm:justify-start' : '';
+                  const noteTags = Array.isArray(note.tags) ? note.tags : [];
+                  const noteColor = getColorOption(note.colorLabel).value;
                   return (
                     <article
                       key={note._id}
+                      data-color={noteColor}
                       className={`note-card group bg-card rounded-[22px] border border-line ${
                         viewMode === 'list'
                           ? 'flex flex-col sm:flex-row gap-4 sm:gap-6 p-5 sm:p-6'
@@ -909,23 +1251,77 @@ const Dashboard = () => {
                       <div className="min-w-0 flex-1">
                         <div className="flex items-start gap-3.5">
                           <div className="note-icon w-11 h-11 rounded-2xl flex items-center justify-center shrink-0">
-                            <NotebookPen className="w-5 h-5" strokeWidth={1.9} />
+                            {isTrashView ? (
+                              <Trash2 className="w-5 h-5" strokeWidth={1.9} />
+                            ) : (
+                              <NotebookPen className="w-5 h-5" strokeWidth={1.9} />
+                            )}
                           </div>
                           <div className="min-w-0 flex-1 pt-0.5">
-                            <h3
-                              title={note.title}
-                              className="text-[17px] font-semibold text-ink leading-snug tracking-[-0.01em] break-words"
-                            >
-                              {note.title}
-                            </h3>
-                            {(note.updatedAt || note.createdAt) && (
-                              <p className="inline-flex items-center gap-1.5 text-xs text-muted mt-1.5">
-                                <Clock className="w-3.5 h-3.5" />
-                                {formatTimestamp(note.updatedAt || note.createdAt)}
-                              </p>
+                            <div className="flex items-start justify-between gap-2">
+                              <h3
+                                title={note.title}
+                                className="text-[17px] font-semibold text-ink leading-snug tracking-[-0.01em] break-words min-w-0 flex-1"
+                              >
+                                {note.title}
+                              </h3>
+                              {!isTrashView && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleTogglePin(note)}
+                                  disabled={pinningId === note._id}
+                                  aria-label={note.isPinned ? 'Unpin note' : 'Pin note'}
+                                  title={note.isPinned ? 'Unpin note' : 'Pin note'}
+                                  className={`no-print inline-flex items-center justify-center w-8 h-8 rounded-lg border transition cursor-pointer shrink-0 disabled:opacity-50 ${
+                                    note.isPinned
+                                      ? 'bg-accent-soft border-line text-accent'
+                                      : 'bg-card border-line text-muted hover:text-ink hover:bg-panel'
+                                  }`}
+                                >
+                                  {note.isPinned ? (
+                                    <PinOff className="w-3.5 h-3.5" />
+                                  ) : (
+                                    <Pin className="w-3.5 h-3.5" />
+                                  )}
+                                </button>
+                              )}
+                            </div>
+                            {(isTrashView ? note.deletedAt : note.updatedAt || note.createdAt) && (
+                              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1.5">
+                                <p className="inline-flex items-center gap-1.5 text-xs text-muted">
+                                  {isTrashView ? (
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  ) : (
+                                    <Clock className="w-3.5 h-3.5" />
+                                  )}
+                                  {isTrashView
+                                    ? `Deleted ${formatTimestamp(note.deletedAt)}`
+                                    : formatTimestamp(note.updatedAt || note.createdAt)}
+                                </p>
+                                {note.isPinned && !isTrashView && (
+                                  <span className="inline-flex items-center gap-1 h-5 px-1.5 rounded-full bg-accent-soft text-accent text-[10px] font-semibold uppercase tracking-wide">
+                                    <Pin className="w-2.5 h-2.5" />
+                                    Pinned
+                                  </span>
+                                )}
+                              </div>
                             )}
                           </div>
                         </div>
+
+                        {noteTags.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-1.5 mt-3">
+                            {noteTags.map((tag) => (
+                              <span
+                                key={tag}
+                                className="inline-flex items-center gap-1 h-6 px-2 rounded-full bg-panel border border-line text-[11px] font-medium text-muted"
+                              >
+                                <Tag className="w-3 h-3" />
+                                {tag}
+                              </span>
+                            ))}
+                          </div>
+                        )}
 
                         <div
                           className="note-content text-sm leading-7 break-words mt-4"
@@ -952,33 +1348,57 @@ const Dashboard = () => {
                             viewMode === 'list' ? 'sm:flex-col sm:items-stretch' : ''
                           }`}
                         >
-                          <button
-                            type="button"
-                            onClick={() => handleEditClick(note)}
-                            className={`${cardActionClass} bg-accent-soft text-accent hover:opacity-80 ${listButtonClass}`}
-                          >
-                            <Pencil className="w-3.5 h-3.5" />
-                            Edit
-                          </button>
+                          {isTrashView ? (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => handleRestore(note._id)}
+                                className={`${cardActionClass} bg-accent-soft text-accent hover:opacity-80 ${listButtonClass}`}
+                              >
+                                <RotateCcw className="w-3.5 h-3.5" />
+                                Restore
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handlePermanentDelete(note._id)}
+                                className={`${cardActionClass} text-muted hover:text-danger hover:bg-danger-soft ${listButtonClass}`}
+                                aria-label="Delete note permanently"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                Delete
+                              </button>
+                            </>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => handleEditClick(note)}
+                                className={`${cardActionClass} bg-accent-soft text-accent hover:opacity-80 ${listButtonClass}`}
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                                Edit
+                              </button>
 
-                          <button
-                            type="button"
-                            onClick={() => handleExportSinglePDF(note)}
-                            className={`${cardActionClass} text-muted hover:text-ink hover:bg-canvas ${listButtonClass}`}
-                          >
-                            <FileDown className="w-3.5 h-3.5" />
-                            PDF
-                          </button>
+                              <button
+                                type="button"
+                                onClick={() => handleExportSinglePDF(note)}
+                                className={`${cardActionClass} text-muted hover:text-ink hover:bg-canvas ${listButtonClass}`}
+                              >
+                                <FileDown className="w-3.5 h-3.5" />
+                                PDF
+                              </button>
 
-                          <button
-                            type="button"
-                            onClick={() => handleDelete(note._id)}
-                            className={`${cardActionClass} text-muted hover:text-danger hover:bg-danger-soft ${listButtonClass}`}
-                            aria-label="Delete note"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                            Delete
-                          </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDelete(note._id)}
+                                className={`${cardActionClass} text-muted hover:text-danger hover:bg-danger-soft ${listButtonClass}`}
+                                aria-label="Move note to trash"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                Trash
+                              </button>
+                            </>
+                          )}
                         </div>
                       </div>
                     </article>
@@ -1051,6 +1471,99 @@ const Dashboard = () => {
                 </div>
 
                 <div>
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted">
+                      <Palette className="w-3.5 h-3.5" />
+                      Color label
+                    </p>
+                    <span className="text-[11px] font-medium text-muted">
+                      {getColorOption(colorLabel).label}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {colorLabelOptions.map((option) => {
+                      const active = colorLabel === option.value;
+                      return (
+                        <button
+                          key={option.value}
+                          type="button"
+                          onClick={() => setColorLabel(option.value)}
+                          aria-label={`${option.label} color label`}
+                          aria-pressed={active}
+                          title={option.label}
+                          className={`inline-flex items-center justify-center w-8 h-8 rounded-full border transition cursor-pointer ${
+                            active
+                              ? 'border-accent ring-2 ring-accent/30 ring-offset-2 ring-offset-card'
+                              : 'border-line hover:border-line-hover'
+                          }`}
+                        >
+                          <span
+                            className={`w-4 h-4 rounded-full ${option.swatch} ${
+                              option.value === 'none' ? 'border border-line' : ''
+                            }`}
+                          />
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <label
+                      htmlFor="note-tags"
+                      className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted"
+                    >
+                      <Tag className="w-3.5 h-3.5" />
+                      Tags
+                    </label>
+                    <span className="text-[11px] font-medium text-muted">
+                      {tags.length}/{MAX_TAGS}
+                    </span>
+                  </div>
+                  {tags.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 mb-2">
+                      {tags.map((tag) => (
+                        <span
+                          key={tag}
+                          className="inline-flex items-center gap-1 h-7 pl-2.5 pr-1 rounded-full bg-panel border border-line text-xs font-medium text-ink"
+                        >
+                          {tag}
+                          <button
+                            type="button"
+                            onClick={() => setTags((prev) => prev.filter((t) => t !== tag))}
+                            aria-label={`Remove tag ${tag}`}
+                            className="inline-flex items-center justify-center w-5 h-5 rounded-full text-muted hover:text-ink hover:bg-card transition cursor-pointer"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  <div className="flex items-center gap-2">
+                    <input
+                      id="note-tags"
+                      type="text"
+                      value={tagInput}
+                      onChange={(e) => setTagInput(e.target.value)}
+                      onKeyDown={handleTagKeyDown}
+                      placeholder="Add a tag and press Enter..."
+                      className="flex-1 h-9 px-3 text-sm bg-card border border-line rounded-lg text-ink placeholder:text-muted/70 focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/15 transition"
+                    />
+                    <button
+                      type="button"
+                      onClick={addTag}
+                      disabled={!tagInput.trim()}
+                      className="inline-flex items-center justify-center gap-1 h-9 px-3 text-sm font-medium text-ink bg-card border border-line hover:bg-panel rounded-lg transition cursor-pointer disabled:opacity-50"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      Add
+                    </button>
+                  </div>
+                </div>
+
+                <div>
                   <p className="text-[11px] font-semibold uppercase tracking-wider text-muted mb-2">
                     Content
                   </p>
@@ -1112,13 +1625,17 @@ const Dashboard = () => {
         />
       )}
 
-      {deleteTargetId && (
+      {deleteTarget && (
         <ConfirmModal
-          title="Delete Note"
-          message="Are you sure you want to delete this note? This action cannot be undone."
-          confirmText="Delete"
+          title={deleteTarget.permanent ? 'Delete Permanently' : 'Move to Trash'}
+          message={
+            deleteTarget.permanent
+              ? 'Are you sure you want to permanently delete this note? This action cannot be undone.'
+              : 'This note will be moved to Trash. You can restore it later.'
+          }
+          confirmText={deleteTarget.permanent ? 'Delete forever' : 'Move to Trash'}
           onConfirm={confirmDelete}
-          onCancel={() => setDeleteTargetId(null)}
+          onCancel={() => setDeleteTarget(null)}
         />
       )}
     </div>

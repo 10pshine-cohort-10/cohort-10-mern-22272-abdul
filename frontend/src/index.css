@@ -371,6 +371,57 @@ body {
   box-shadow: 0 24px 44px -26px rgba(0, 0, 0, 0.85);
 }
 
+.note-card[data-color='rose'] {
+  --note-label: #fb7185;
+}
+
+.note-card[data-color='amber'] {
+  --note-label: #fbbf24;
+}
+
+.note-card[data-color='emerald'] {
+  --note-label: #34d399;
+}
+
+.note-card[data-color='sky'] {
+  --note-label: #38bdf8;
+}
+
+.note-card[data-color='violet'] {
+  --note-label: #a78bfa;
+}
+
+.note-card:not([data-color='none']) {
+  border-color: color-mix(in srgb, var(--note-label) 38%, var(--line));
+  background-image:
+    linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--note-label) 12%, transparent),
+      transparent 55%
+    ),
+    radial-gradient(120% 90% at 0% 0%, rgba(156, 90, 46, 0.07), transparent 55%);
+}
+
+.dark .note-card:not([data-color='none']) {
+  border-color: color-mix(in srgb, var(--note-label) 34%, var(--line));
+  background-image:
+    linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--note-label) 14%, transparent),
+      transparent 55%
+    ),
+    radial-gradient(120% 90% at 0% 0%, rgba(216, 155, 106, 0.09), transparent 55%);
+}
+
+.note-card:not([data-color='none'])::before {
+  background: var(--note-label);
+  width: 58px;
+}
+
+.note-card:not([data-color='none']):hover::before {
+  width: 110px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .note-card {
     transition: none;
