@@ -13,37 +13,37 @@ const ToastContext = createContext({
 const toastConfig = {
   success: {
     Icon: CheckCircle2,
-    border: 'border-l-4 border-l-emerald-500 border-slate-200',
-    iconWrap: 'bg-emerald-50 text-emerald-600',
+    border: 'border-l-emerald-500',
+    iconWrap: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400',
     bar: 'bg-emerald-500',
     title: 'Success',
   },
   updated: {
     Icon: Pencil,
-    border: 'border-l-4 border-l-amber-500 border-slate-200',
-    iconWrap: 'bg-amber-50 text-amber-600',
+    border: 'border-l-amber-500',
+    iconWrap: 'bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400',
     bar: 'bg-amber-500',
     title: 'Updated',
   },
   deleted: {
     Icon: Trash2,
-    border: 'border-l-4 border-l-rose-500 border-slate-200',
-    iconWrap: 'bg-rose-50 text-rose-600',
-    bar: 'bg-rose-500',
+    border: 'border-l-danger',
+    iconWrap: 'bg-danger-soft text-danger',
+    bar: 'bg-danger',
     title: 'Deleted',
   },
   error: {
     Icon: AlertCircle,
-    border: 'border-l-4 border-l-red-500 border-slate-200',
-    iconWrap: 'bg-red-50 text-red-600',
-    bar: 'bg-red-500',
+    border: 'border-l-danger',
+    iconWrap: 'bg-danger-soft text-danger',
+    bar: 'bg-danger',
     title: 'Error',
   },
   info: {
     Icon: Info,
-    border: 'border-l-4 border-l-blue-500 border-slate-200',
-    iconWrap: 'bg-blue-50 text-blue-600',
-    bar: 'bg-blue-500',
+    border: 'border-l-accent',
+    iconWrap: 'bg-accent-soft text-accent',
+    bar: 'bg-accent',
     title: 'Info',
   },
 };
@@ -107,7 +107,7 @@ export const ToastProvider = ({ children }) => {
             <div
               key={toast.id}
               role="status"
-              className={`pointer-events-auto relative overflow-hidden bg-white dark:bg-slate-900 rounded-xl border dark:border-slate-800 shadow-xl ${cfg.border} ${
+              className={`pointer-events-auto relative overflow-hidden bg-card rounded-xl border border-line border-l-4 shadow-lg ${cfg.border} ${
                 toast.closing ? 'toast-exit' : 'toast-enter'
               }`}
             >
@@ -116,10 +116,10 @@ export const ToastProvider = ({ children }) => {
                   <Icon className="w-4 h-4" />
                 </div>
                 <div className="flex-1 min-w-0 pt-0.5">
-                  <p className="text-xs font-semibold text-slate-900 dark:text-slate-100 leading-none mb-1">
+                  <p className="text-xs font-semibold text-ink leading-none mb-1">
                     {cfg.title}
                   </p>
-                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-snug break-words">
+                  <p className="text-xs text-muted leading-snug break-words">
                     {toast.message}
                   </p>
                 </div>
@@ -127,7 +127,7 @@ export const ToastProvider = ({ children }) => {
                   type="button"
                   onClick={() => dismissToast(toast.id)}
                   aria-label="Dismiss notification"
-                  className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer shrink-0"
+                  className="text-muted hover:text-ink p-1 rounded-md hover:bg-panel transition cursor-pointer shrink-0"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>

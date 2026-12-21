@@ -22,7 +22,7 @@ const ThemeToggle = () => {
       type="button"
       onClick={() => setDark((prev) => !prev)}
       aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}
-      className="inline-flex items-center justify-center p-2 text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition cursor-pointer"
+      className="inline-flex items-center justify-center w-9 h-9 text-muted bg-card border border-line hover:text-ink hover:bg-canvas rounded-lg transition cursor-pointer shrink-0"
     >
       {dark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
     </button>

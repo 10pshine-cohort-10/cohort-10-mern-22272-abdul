@@ -21,14 +21,35 @@ import {
   Clock,
   Menu,
   FileText,
+  FileDown,
+  FileJson,
+  ArrowUpDown,
+  Check,
+  ChevronDown,
 } from 'lucide-react';
 import api from '../services/api';
+import { exportNotePdf, exportNotesPdf } from '../utils/pdf';
 import ProfileModal from '../components/ProfileModal';
 import ConfirmModal from '../components/ConfirmModal';
 import ThemeToggle from '../components/ThemeToggle';
 import { useToast } from '../components/Toast';
 
 const htmlPattern = /^<(p|h[1-6]|ul|ol|blockquote)\b[^>]*>[\s\S]*$/i;
+
+const sortOptions = [
+  { value: 'newest', label: 'Newest first' },
+  { value: 'oldest', label: 'Oldest first' },
+];
+
+const editorModules = {
+  toolbar: [
+    [{ header: [1, 2, 3, false] }],
+    ['bold', 'italic', 'underline'],
+    ['link'],
+    [{ list: 'ordered' }, { list: 'bullet' }],
+    ['clean'],
+  ],
+};
 
 const isNoteContentEmpty = (value) => {
   if (typeof value !== 'string' || !value.trim()) return true;
@@ -56,9 +77,10 @@ const isNoteContentEmpty = (value) => {
 const formatNoteContent = (content) => {
   if (!content) return 'No content';
   if (htmlPattern.test(content)) {
-    return DOMPurify.sanitize(content);
+    return DOMPurify.sanitize(content).replace(/&nbsp;|&#160;|\u00a0/gi, ' ');
   }
   const escaped = content
+    .replace(/\u00a0/g, ' ')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;');
@@ -98,32 +120,29 @@ const getDraftKey = () => {
   }
 };
 
+const readDraft = (key) => {
+  try {
+    const saved = JSON.parse(localStorage.getItem(key) || 'null');
+    return { title: saved?.title || '', content: saved?.content || '' };
+  } catch {
+    return { title: '', content: '' };
+  }
+};
+
 const Dashboard = () => {
   const draftKey = getDraftKey();
   const [notes, setNotes] = useState([]);
-  const [title, setTitle] = useState(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(getDraftKey()) || 'null');
-      return saved?.title || '';
-    } catch {
-      return '';
-    }
-  });
-  const [content, setContent] = useState(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(getDraftKey()) || 'null');
-      return saved?.content || '';
-    } catch {
-      return '';
-    }
-  });
+  const [title, setTitle] = useState(() => readDraft(draftKey).title);
+  const [content, setContent] = useState(() => readDraft(draftKey).content);
   const [editId, setEditId] = useState(null);
+  const [isEditorOpen, setIsEditorOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [sortOrder, setSortOrder] = useState('newest');
   const [viewMode, setViewMode] = useState(
     () => localStorage.getItem('notesViewMode') || 'grid'
   );
+  const [sortOpen, setSortOpen] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [deleteTargetId, setDeleteTargetId] = useState(null);
@@ -193,6 +212,7 @@ const Dashboard = () => {
         if (current === deletedId) {
           setTitle('');
           setContent('');
+          setIsEditorOpen(false);
           return null;
         }
         return current;
@@ -217,6 +237,37 @@ const Dashboard = () => {
   useEffect(() => {
     localStorage.setItem('notesViewMode', viewMode);
   }, [viewMode]);
+
+  const openCreateEditor = () => {
+    if (editId) {
+      const draft = readDraft(draftKey);
+      setEditId(null);
+      setTitle(draft.title);
+      setContent(draft.content);
+    }
+    setSidebarOpen(false);
+    setIsEditorOpen(true);
+  };
+
+  const closeEditor = () => {
+    setIsEditorOpen(false);
+    if (editId) {
+      const draft = readDraft(draftKey);
+      setEditId(null);
+      setTitle(draft.title);
+      setContent(draft.content);
+    }
+  };
+
+  useEffect(() => {
+    if (!isEditorOpen) return undefined;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') closeEditor();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isEditorOpen, editId]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -245,6 +296,7 @@ const Dashboard = () => {
       setTitle('');
       setContent('');
       setEditId(null);
+      setIsEditorOpen(false);
       localStorage.removeItem(draftKey);
       fetchNotes().catch(console.error);
     } catch {
@@ -271,13 +323,8 @@ const Dashboard = () => {
         .join('');
     }
     setContent(editableContent);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  const handleCancelEdit = () => {
-    setEditId(null);
-    setTitle('');
-    setContent('');
+    setSidebarOpen(false);
+    setIsEditorOpen(true);
   };
 
   const handleDelete = (id) => {
@@ -296,7 +343,7 @@ const Dashboard = () => {
     try {
       await api.delete(`/notes/${encodeURIComponent(id)}`);
       if (editId === id) {
-        handleCancelEdit();
+        closeEditor();
       }
       fetchNotes().catch(console.error);
       toast.deleted('Your note has been deleted permanently.');
@@ -312,21 +359,21 @@ const Dashboard = () => {
     window.location.reload();
   };
 
-  const handleExportPDF = () => {
-    window.print();
+  const handleExportPDF = async () => {
+    setSidebarOpen(false);
+    try {
+      await exportNotesPdf(notes);
+    } catch {
+      toast.error('Failed to export PDF');
+    }
   };
 
-  const handleExportSingleWord = (note) => {
-    const safeTitle = escapeHtml(note.title || 'Untitled');
-    const docHtml = `<html><head><meta charset="utf-8"></head><body><h2>${safeTitle}</h2><div>${formatNoteContent(note.content)}</div></body></html>`;
-    const blob = new Blob([docHtml], { type: 'application/msword' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    const safeName = (note.title || 'note').replace(/[^a-z0-9-_]/gi, '_');
-    link.download = `${safeName}.doc`;
-    link.click();
-    URL.revokeObjectURL(url);
+  const handleExportSinglePDF = async (note) => {
+    try {
+      await exportNotePdf(note);
+    } catch {
+      toast.error('Failed to export PDF');
+    }
   };
 
   const handleExportWord = () => {
@@ -359,15 +406,6 @@ const Dashboard = () => {
     link.download = 'notes-backup.json';
     link.click();
     URL.revokeObjectURL(url);
-  };
-
-  const handleExportFormat = (e) => {
-    const format = e.target.value;
-    if (!format) return;
-    if (format === 'pdf') handleExportPDF();
-    else if (format === 'word') handleExportWord();
-    else if (format === 'json') handleExport();
-    e.target.value = '';
   };
 
   const handleImport = async (e) => {
@@ -439,6 +477,7 @@ const Dashboard = () => {
   const plainEditorText = getPlainText(content).trim();
   const wordCount = plainEditorText ? plainEditorText.split(/\s+/).length : 0;
   const charCount = plainEditorText.length;
+  const hasDraft = Boolean(!editId && (title.trim() || !isNoteContentEmpty(content)));
 
   const filteredNotes = notes
     .filter((note) => {
@@ -456,35 +495,41 @@ const Dashboard = () => {
 
   const userInitial = (user?.name || 'U').trim().charAt(0).toUpperCase();
 
+  const sidebarItemClass =
+    'w-full flex items-center gap-2.5 px-3 h-9 text-sm text-muted hover:bg-card hover:text-ink rounded-lg transition cursor-pointer';
+
+  const cardActionClass =
+    'inline-flex items-center justify-center gap-1.5 h-8 px-2.5 text-xs font-medium rounded-full transition cursor-pointer';
+
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex transition-colors">
+    <div className="min-h-screen bg-canvas flex transition-colors">
       {sidebarOpen && (
         <div
-          className="no-print fixed inset-0 z-30 bg-slate-900/40 lg:hidden"
+          className="no-print fixed inset-0 z-30 bg-black/40 lg:hidden"
           onClick={() => setSidebarOpen(false)}
         />
       )}
 
       <aside
-        className={`no-print fixed lg:sticky top-0 left-0 z-40 h-screen w-64 shrink-0 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 flex flex-col justify-between p-4 transition-transform duration-200 ${
+        className={`no-print fixed lg:sticky top-0 left-0 z-40 h-screen w-60 shrink-0 bg-panel border-r border-line flex flex-col justify-between p-4 transition-transform duration-200 ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         }`}
       >
-        <div className="space-y-6">
-          <div className="flex items-center justify-between px-2">
+        <div className="space-y-5">
+          <div className="flex items-center justify-between px-1">
             <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 flex items-center justify-center shrink-0">
-                <NotebookPen className="w-5 h-5" />
+              <div className="w-8 h-8 rounded-lg bg-ink text-canvas flex items-center justify-center shrink-0">
+                <NotebookPen className="w-4 h-4" />
               </div>
-              <span className="text-base font-semibold text-slate-900 dark:text-slate-100">
-                Notes App
+              <span className="text-[15px] font-semibold text-ink tracking-tight">
+                Notes
               </span>
             </div>
             <button
               type="button"
               onClick={() => setSidebarOpen(false)}
               aria-label="Close sidebar"
-              className="lg:hidden p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+              className="lg:hidden p-1 text-muted hover:text-ink cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
@@ -492,53 +537,62 @@ const Dashboard = () => {
 
           <button
             type="button"
-            onClick={() => {
-              handleCancelEdit();
-              setSidebarOpen(false);
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 text-sm font-medium text-white dark:text-slate-900 bg-slate-900 dark:bg-slate-100 hover:bg-slate-800 dark:hover:bg-white rounded-xl transition cursor-pointer"
+            onClick={openCreateEditor}
+            className="w-full inline-flex items-center justify-center gap-2 h-10 px-4 text-sm font-medium bg-ink text-canvas hover:opacity-90 rounded-lg transition cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             New Note
           </button>
 
           <nav className="space-y-1">
-            <p className="px-3 text-xs font-medium text-slate-400 uppercase tracking-wider mb-2">
+            <p className="px-2 text-[11px] font-semibold text-muted uppercase tracking-wider mb-2">
               Workspace
             </p>
-            <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-sm font-medium">
+            <div className="flex items-center justify-between px-3 h-9 rounded-lg bg-card border border-line text-ink text-sm font-medium">
               <span className="inline-flex items-center gap-2.5">
-                <FileText className="w-4 h-4" />
+                <FileText className="w-4 h-4 text-accent" />
                 All Notes
               </span>
-              <span className="text-xs px-2 py-0.5 rounded-full bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+              <span className="text-[11px] px-1.5 py-0.5 rounded-md bg-panel text-muted">
                 {notes.length}
               </span>
             </div>
           </nav>
 
-          <div className="space-y-2">
-            <p className="px-3 text-xs font-medium text-slate-400 uppercase tracking-wider">
+          <div className="space-y-0.5">
+            <p className="px-2 text-[11px] font-semibold text-muted uppercase tracking-wider mb-2">
               Data
             </p>
-            <select
-              defaultValue=""
-              onChange={handleExportFormat}
-              aria-label="Export notes"
-              className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-200 focus:outline-none focus:border-slate-400 cursor-pointer"
+            <button type="button" onClick={handleExportPDF} className={sidebarItemClass}>
+              <FileDown className="w-4 h-4" />
+              Export PDF
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                handleExportWord();
+                setSidebarOpen(false);
+              }}
+              className={sidebarItemClass}
             >
-              <option value="" disabled>
-                Export Notes...
-              </option>
-              <option value="pdf">Export as PDF</option>
-              <option value="word">Export as Word (.doc)</option>
-              <option value="json">Export as JSON</option>
-            </select>
+              <Download className="w-4 h-4" />
+              Export Word (.doc)
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                handleExport();
+                setSidebarOpen(false);
+              }}
+              className={sidebarItemClass}
+            >
+              <FileJson className="w-4 h-4" />
+              Backup JSON
+            </button>
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition cursor-pointer"
+              className={sidebarItemClass}
             >
               <Upload className="w-4 h-4" />
               Import JSON
@@ -553,22 +607,22 @@ const Dashboard = () => {
           </div>
         </div>
 
-        <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-3">
-          <div className="flex items-center justify-between gap-2 px-2">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-9 h-9 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-100 text-sm font-semibold flex items-center justify-center shrink-0">
-                {userInitial}
-              </div>
-              <div className="min-w-0">
-                <p className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate">
-                  {user?.name || 'User'}
-                </p>
-                <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                  {user?.email || ''}
-                </p>
-              </div>
+        <div className="pt-4 border-t border-line space-y-3">
+          <div className="flex items-center gap-3 px-1">
+            <div className="w-9 h-9 rounded-full bg-card border border-line text-ink text-sm font-semibold flex items-center justify-center shrink-0">
+              {userInitial}
             </div>
-            <ThemeToggle />
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-ink leading-snug break-words">
+                {user?.name || 'User'}
+              </p>
+              <p
+                title={user?.email || ''}
+                className="text-[11px] text-muted leading-snug truncate"
+              >
+                {user?.email || ''}
+              </p>
+            </div>
           </div>
 
           <div className="grid grid-cols-2 gap-2">
@@ -578,7 +632,7 @@ const Dashboard = () => {
                 setShowProfile(true);
                 setSidebarOpen(false);
               }}
-              className="inline-flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 h-9 px-2.5 text-xs font-medium text-ink bg-card border border-line hover:bg-canvas rounded-lg transition cursor-pointer"
             >
               <User className="w-3.5 h-3.5" />
               Profile
@@ -586,7 +640,7 @@ const Dashboard = () => {
             <button
               type="button"
               onClick={handleLogout}
-              className="inline-flex items-center justify-center gap-1.5 px-2.5 py-2 text-xs font-medium text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/50 hover:bg-red-100 dark:hover:bg-red-900/50 rounded-lg transition cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 h-9 px-2.5 text-xs font-medium text-danger bg-danger-soft hover:opacity-85 rounded-lg transition cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5" />
               Logout
@@ -596,220 +650,396 @@ const Dashboard = () => {
       </aside>
 
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="no-print sticky top-0 z-20 bg-white/90 dark:bg-slate-900/90 backdrop-blur border-b border-slate-200 dark:border-slate-800">
-          <div className="px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
+        <header className="no-print sticky top-0 z-20 bg-canvas/90 backdrop-blur border-b border-line">
+          <div className="px-4 sm:px-6 lg:px-8 py-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex items-center justify-between gap-3 min-w-0">
+              <div className="flex items-center gap-3 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => setSidebarOpen(true)}
+                  aria-label="Open sidebar"
+                  className="lg:hidden p-2 -ml-2 text-muted hover:text-ink hover:bg-panel rounded-lg cursor-pointer"
+                >
+                  <Menu className="w-5 h-5" />
+                </button>
+                <div className="min-w-0">
+                  <h1 className="text-lg font-semibold text-ink tracking-tight truncate">
+                    My Notes
+                  </h1>
+                  <p className="text-xs text-muted">
+                    {filteredNotes.length} {filteredNotes.length === 1 ? 'note' : 'notes'}
+                  </p>
+                </div>
+              </div>
               <button
                 type="button"
-                onClick={() => setSidebarOpen(true)}
-                aria-label="Open sidebar"
-                className="lg:hidden p-2 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg cursor-pointer"
+                onClick={openCreateEditor}
+                aria-label="New note"
+                className="lg:hidden inline-flex items-center justify-center w-9 h-9 rounded-lg bg-ink text-canvas hover:opacity-90 transition cursor-pointer shrink-0"
               >
-                <Menu className="w-5 h-5" />
+                <Plus className="w-4 h-4" />
               </button>
-              <h1 className="text-base sm:text-lg font-semibold text-slate-900 dark:text-slate-100 truncate">
-                My Notes
-                <span className="ml-2 inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-                  {filteredNotes.length}
-                </span>
-              </h1>
             </div>
 
-            <div className="flex items-center gap-2">
-              <div className="relative hidden sm:block">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <div className="relative w-full sm:w-56 md:w-72">
+                <Search className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
                   placeholder="Search notes..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-48 md:w-64 pl-9 pr-3 py-1.5 text-sm bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:bg-white dark:focus:bg-slate-900 focus:border-slate-400 transition"
+                  className="w-full h-9 pl-9 pr-9 text-sm bg-card border border-line rounded-lg text-ink placeholder:text-muted/70 focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/15 transition"
                 />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    aria-label="Clear search"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted hover:text-ink p-0.5 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
 
-              <select
-                value={sortOrder}
-                onChange={(e) => setSortOrder(e.target.value)}
-                aria-label="Sort notes"
-                className="px-2.5 py-1.5 text-sm bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-200 focus:outline-none cursor-pointer"
-              >
-                <option value="newest">Newest</option>
-                <option value="oldest">Oldest</option>
-              </select>
+              <div className="flex items-center justify-end gap-2">
+                <div
+                  className="relative"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') setSortOpen(false);
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setSortOpen((prev) => !prev)}
+                    aria-label="Sort notes"
+                    aria-haspopup="menu"
+                    aria-expanded={sortOpen}
+                    className={`inline-flex items-center gap-1.5 h-9 pl-2.5 pr-2 text-sm font-medium border border-line rounded-lg transition cursor-pointer ${
+                      sortOpen ? 'bg-panel text-ink' : 'bg-card text-ink hover:bg-panel'
+                    }`}
+                  >
+                    <ArrowUpDown className="w-3.5 h-3.5 text-muted" />
+                    <span>{sortOrder === 'newest' ? 'Newest' : 'Oldest'}</span>
+                    <ChevronDown
+                      className={`w-3.5 h-3.5 text-muted transition-transform ${
+                        sortOpen ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </button>
 
-              <div className="inline-flex rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden">
-                <button
-                  type="button"
-                  onClick={() => setViewMode('grid')}
-                  aria-label="Grid view"
-                  className={`p-1.5 transition cursor-pointer ${
-                    viewMode === 'grid'
-                      ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900'
-                      : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700'
-                  }`}
-                >
-                  <LayoutGrid className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setViewMode('list')}
-                  aria-label="List view"
-                  className={`p-1.5 transition cursor-pointer ${
-                    viewMode === 'list'
-                      ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900'
-                      : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700'
-                  }`}
-                >
-                  <List className="w-4 h-4" />
-                </button>
+                  {sortOpen && (
+                    <>
+                      <div
+                        className="fixed inset-0 z-10"
+                        onClick={() => setSortOpen(false)}
+                      />
+                      <div
+                        role="menu"
+                        aria-label="Sort notes"
+                        className="absolute right-0 top-full mt-1.5 z-20 w-40 p-1 bg-card border border-line rounded-lg shadow-lg"
+                      >
+                        {sortOptions.map((option) => {
+                          const active = sortOrder === option.value;
+                          return (
+                            <button
+                              key={option.value}
+                              type="button"
+                              role="menuitemradio"
+                              aria-checked={active}
+                              onClick={() => {
+                                setSortOrder(option.value);
+                                setSortOpen(false);
+                              }}
+                              className={`w-full flex items-center justify-between h-8 px-2.5 text-sm rounded-md transition cursor-pointer ${
+                                active
+                                  ? 'bg-panel text-ink font-medium'
+                                  : 'text-muted hover:bg-panel hover:text-ink'
+                              }`}
+                            >
+                              {option.label}
+                              {active && <Check className="w-3.5 h-3.5 text-accent" />}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </>
+                  )}
+                </div>
+
+                <div className="inline-flex h-9 rounded-lg border border-line bg-card overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('grid')}
+                    aria-label="Grid view"
+                    className={`w-9 inline-flex items-center justify-center transition cursor-pointer ${
+                      viewMode === 'grid'
+                        ? 'bg-ink text-canvas'
+                        : 'text-muted hover:text-ink hover:bg-panel'
+                    }`}
+                  >
+                    <LayoutGrid className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('list')}
+                    aria-label="List view"
+                    className={`w-9 inline-flex items-center justify-center border-l border-line transition cursor-pointer ${
+                      viewMode === 'list'
+                        ? 'bg-ink text-canvas'
+                        : 'text-muted hover:text-ink hover:bg-panel'
+                    }`}
+                  >
+                    <List className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <ThemeToggle />
               </div>
             </div>
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 space-y-6 max-w-6xl w-full mx-auto">
-          <div className="no-print sm:hidden relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              placeholder="Search notes..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none"
-            />
-          </div>
-
-          <section className="no-print bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-5 sm:p-6">
-            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100 mb-4">
-              {editId ? 'Edit Note' : 'Create New Note'}
-            </h2>
-
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <input
-                type="text"
-                placeholder="Note Title"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                required
-                className="w-full px-3.5 py-2.5 text-sm bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-400 transition"
-              />
-
-              <div>
-                <ReactQuill
-                  theme="snow"
-                  value={content}
-                  onChange={setContent}
-                  placeholder="Write your note here..."
-                  className="quill-editor"
-                />
-                <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mt-1.5">
-                  <span>{!editId && (title.trim() || !isNoteContentEmpty(content)) ? 'Draft saved' : ''}</span>
-                  <span>
-                    {wordCount} {wordCount === 1 ? 'word' : 'words'} · {charCount} {charCount === 1 ? 'char' : 'chars'}
-                  </span>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2.5">
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className={`inline-flex items-center justify-center gap-1.5 py-2 px-5 text-sm font-medium rounded-lg transition cursor-pointer disabled:opacity-60 ${
-                    editId
-                      ? 'bg-amber-500 hover:bg-amber-600 text-white'
-                      : 'bg-slate-900 dark:bg-slate-100 hover:bg-slate-800 dark:hover:bg-white text-white dark:text-slate-900'
-                  }`}
-                >
-                  {editId ? <Save className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
-                  {isSubmitting ? 'Saving...' : editId ? 'Update Note' : 'Save Note'}
-                </button>
-
-                {editId && (
-                  <button
-                    type="button"
-                    onClick={handleCancelEdit}
-                    className="inline-flex items-center gap-1.5 py-2 px-4 text-sm font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition cursor-pointer"
-                  >
-                    <X className="w-4 h-4" />
-                    Cancel
-                  </button>
-                )}
-              </div>
-            </form>
-          </section>
-
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-6xl w-full mx-auto">
           <section>
             {filteredNotes.length === 0 ? (
-              <div className="bg-white dark:bg-slate-900 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 p-12 text-center">
-                <p className="text-sm text-slate-500 dark:text-slate-400">
-                  No notes found. Create your first note!
+              <div className="bg-card rounded-xl border border-dashed border-line px-6 py-16 text-center">
+                <div className="w-11 h-11 mx-auto rounded-full bg-panel text-muted flex items-center justify-center mb-3">
+                  <FileText className="w-5 h-5" />
+                </div>
+                <p className="text-sm font-medium text-ink">
+                  {notes.length === 0 ? 'No notes yet' : 'No notes match your search'}
                 </p>
+                <p className="text-sm text-muted mt-1">
+                  {notes.length === 0
+                    ? 'Create your first note to get started.'
+                    : 'Try a different keyword or clear the search.'}
+                </p>
+                {notes.length === 0 && (
+                  <button
+                    type="button"
+                    onClick={openCreateEditor}
+                    className="mt-4 inline-flex items-center gap-1.5 h-9 px-4 text-sm font-medium bg-ink text-canvas hover:opacity-90 rounded-lg transition cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" />
+                    Create your first note
+                  </button>
+                )}
               </div>
             ) : (
               <div
                 className={
                   viewMode === 'grid'
-                    ? 'notes-grid grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4'
-                    : 'notes-grid grid grid-cols-1 gap-3'
+                    ? 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4'
+                    : 'flex flex-col gap-3'
                 }
               >
-                {filteredNotes.map((note) => (
-                  <article
-                    key={note._id}
-                    className="note-card bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-xs hover:shadow-md hover:border-slate-300 dark:hover:border-slate-700 transition flex flex-col justify-between gap-4"
-                  >
-                    <div>
-                      <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100 mb-2 break-words">
-                        {note.title}
-                      </h3>
-                      <div
-                        className="note-content text-sm text-slate-600 dark:text-slate-300 leading-relaxed break-words max-h-44 overflow-y-auto"
-                        dangerouslySetInnerHTML={{
-                          __html: formatNoteContent(note.content),
-                        }}
-                      />
-                      {(note.updatedAt || note.createdAt) && (
-                        <p className="inline-flex items-center gap-1 text-xs text-slate-400 dark:text-slate-500 mt-3">
-                          <Clock className="w-3.5 h-3.5" />
-                          {formatTimestamp(note.updatedAt || note.createdAt)}
-                        </p>
-                      )}
-                    </div>
+                {filteredNotes.map((note) => {
+                  const plainText = getPlainText(note.content || '').trim();
+                  const noteWordCount = plainText ? plainText.split(/\s+/).length : 0;
+                  const listButtonClass = viewMode === 'list' ? 'sm:w-full sm:justify-start' : '';
+                  return (
+                    <article
+                      key={note._id}
+                      className={`note-card group bg-card rounded-[22px] border border-line ${
+                        viewMode === 'list'
+                          ? 'flex flex-col sm:flex-row gap-4 sm:gap-6 p-5 sm:p-6'
+                          : 'flex flex-col p-5 sm:p-6'
+                      }`}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-start gap-3.5">
+                          <div className="note-icon w-11 h-11 rounded-2xl flex items-center justify-center shrink-0">
+                            <NotebookPen className="w-5 h-5" strokeWidth={1.9} />
+                          </div>
+                          <div className="min-w-0 flex-1 pt-0.5">
+                            <h3
+                              title={note.title}
+                              className="text-[17px] font-semibold text-ink leading-snug tracking-[-0.01em] break-words"
+                            >
+                              {note.title}
+                            </h3>
+                            {(note.updatedAt || note.createdAt) && (
+                              <p className="inline-flex items-center gap-1.5 text-xs text-muted mt-1.5">
+                                <Clock className="w-3.5 h-3.5" />
+                                {formatTimestamp(note.updatedAt || note.createdAt)}
+                              </p>
+                            )}
+                          </div>
+                        </div>
 
-                    <div className="no-print flex items-center gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
-                      <button
-                        type="button"
-                        onClick={() => handleEditClick(note)}
-                        className="flex-1 inline-flex items-center justify-center gap-1 py-1.5 px-2.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition cursor-pointer"
+                        <div
+                          className="note-content text-sm leading-7 break-words mt-4"
+                          dangerouslySetInnerHTML={{
+                            __html: formatNoteContent(note.content),
+                          }}
+                        />
+                      </div>
+
+                      <div
+                        className={`no-print flex items-center gap-2 ${
+                          viewMode === 'list'
+                            ? 'shrink-0 justify-end pt-4 border-t border-line sm:justify-start sm:pt-0 sm:border-t-0 sm:border-l sm:pl-5 sm:flex-col sm:items-stretch sm:w-32'
+                            : 'mt-5 pt-4 border-t border-line/80 justify-between'
+                        }`}
                       >
-                        <Pencil className="w-3.5 h-3.5" />
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleExportSingleWord(note)}
-                        className="flex-1 inline-flex items-center justify-center gap-1 py-1.5 px-2.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition cursor-pointer"
-                      >
-                        <Download className="w-3.5 h-3.5" />
-                        Export
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDelete(note._id)}
-                        className="inline-flex items-center justify-center gap-1 py-1.5 px-2.5 text-xs font-medium text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/50 hover:bg-red-100 dark:hover:bg-red-900/50 rounded-lg transition cursor-pointer"
-                        aria-label="Delete note"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        Delete
-                      </button>
-                    </div>
-                  </article>
-                ))}
+                        {viewMode === 'grid' && (
+                          <span className="inline-flex items-center h-7 px-2.5 rounded-full bg-canvas border border-line text-[11px] font-medium text-muted">
+                            {noteWordCount} {noteWordCount === 1 ? 'word' : 'words'}
+                          </span>
+                        )}
+                        <div
+                          className={`flex items-center gap-1 ${
+                            viewMode === 'list' ? 'sm:flex-col sm:items-stretch' : ''
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => handleEditClick(note)}
+                            className={`${cardActionClass} bg-accent-soft text-accent hover:opacity-80 ${listButtonClass}`}
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                            Edit
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => handleExportSinglePDF(note)}
+                            className={`${cardActionClass} text-muted hover:text-ink hover:bg-canvas ${listButtonClass}`}
+                          >
+                            <FileDown className="w-3.5 h-3.5" />
+                            PDF
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => handleDelete(note._id)}
+                            className={`${cardActionClass} text-muted hover:text-danger hover:bg-danger-soft ${listButtonClass}`}
+                            aria-label="Delete note"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            Delete
+                          </button>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
               </div>
             )}
           </section>
         </main>
       </div>
+
+      {isEditorOpen && (
+        <div
+          className="no-print fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-start sm:items-center justify-center p-0 sm:p-4 overflow-y-auto"
+          onClick={closeEditor}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="editor-title"
+            className="w-full sm:max-w-2xl min-h-screen sm:min-h-0 sm:my-6 sm:max-h-[90vh] bg-card sm:rounded-2xl border border-line shadow-2xl flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-3 px-5 sm:px-6 py-4 border-b border-line">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-accent-soft border border-line/70 text-accent flex items-center justify-center shrink-0">
+                  {editId ? <Pencil className="w-4 h-4" /> : <NotebookPen className="w-4 h-4" />}
+                </div>
+                <div className="min-w-0">
+                  <h2 id="editor-title" className="text-base font-semibold text-ink tracking-tight">
+                    {editId ? 'Edit note' : 'New note'}
+                  </h2>
+                  <p className="text-[11px] font-medium uppercase tracking-wider text-muted mt-0.5">
+                    {editId ? 'Update your note' : 'Capture a new thought'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={closeEditor}
+                aria-label="Close editor"
+                className="inline-flex items-center justify-center w-8 h-8 text-muted hover:text-ink hover:bg-panel rounded-lg transition cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmit} className="flex-1 min-h-0 flex flex-col">
+              <div className="px-5 sm:px-6 pt-5 pb-5 space-y-5 flex-1 overflow-y-auto">
+                <div>
+                  <label
+                    htmlFor="note-title"
+                    className="block text-[11px] font-semibold uppercase tracking-wider text-muted mb-2"
+                  >
+                    Title
+                  </label>
+                  <input
+                    id="note-title"
+                    type="text"
+                    placeholder="Give your note a title..."
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    required
+                    autoFocus
+                    className="w-full bg-transparent border-0 border-b border-line pb-2.5 text-xl sm:text-2xl font-semibold tracking-tight text-ink placeholder:text-muted/45 focus:outline-none focus:border-accent transition"
+                  />
+                </div>
+
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-muted mb-2">
+                    Content
+                  </p>
+                  <ReactQuill
+                    theme="snow"
+                    value={content}
+                    onChange={setContent}
+                    modules={editorModules}
+                    placeholder="Write your note here..."
+                    className="quill-editor"
+                  />
+                </div>
+              </div>
+
+              <div className="px-5 sm:px-6 py-4 border-t border-line flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-panel/60">
+                <div className="flex flex-wrap items-center gap-2 text-[11px] font-medium text-muted">
+                  {hasDraft && (
+                    <span className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full bg-card border border-line text-ink">
+                      <span className="w-1.5 h-1.5 rounded-full bg-accent" />
+                      Draft saved
+                    </span>
+                  )}
+                  <span className="inline-flex items-center h-7 px-2.5 rounded-full bg-card border border-line">
+                    {wordCount} {wordCount === 1 ? 'word' : 'words'} · {charCount}{' '}
+                    {charCount === 1 ? 'char' : 'chars'}
+                  </span>
+                </div>
+
+                <div className="flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={closeEditor}
+                    className="inline-flex items-center justify-center h-10 px-4 text-sm font-medium text-ink bg-card border border-line hover:bg-canvas rounded-lg transition cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isSubmitting}
+                    className="inline-flex items-center justify-center gap-1.5 h-10 px-5 text-sm font-medium bg-ink text-canvas hover:opacity-90 rounded-lg transition cursor-pointer disabled:opacity-60"
+                  >
+                    {editId ? <Save className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+                    {isSubmitting ? 'Saving...' : editId ? 'Update note' : 'Save note'}
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {showProfile && (
         <ProfileModal
