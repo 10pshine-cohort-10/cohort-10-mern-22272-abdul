@@ -79,4 +79,43 @@ describe('PDF export', () => {
       mockDoc.text.mock.calls.some(([value]) => value === 'No notes available')
     ).toBe(true);
   });
+
+  test('renders nested list items with increasing indentation', async () => {
+    await exportNotePdf({
+      title: 'Nested',
+      content: '<ul><li>Parent<ul><li>Child</li></ul></li></ul>',
+    });
+
+    const parentCall = mockDoc.text.mock.calls.find(([value]) => value === 'Parent');
+    const childCall = mockDoc.text.mock.calls.find(([value]) => value === 'Child');
+    expect(parentCall).toBeDefined();
+    expect(childCall).toBeDefined();
+    expect(childCall[1]).toBeGreaterThan(parentCall[1]);
+  });
+
+  test('restores title styling after a page break inside the title', async () => {
+    mockDoc.splitTextToSize.mockReturnValueOnce(
+      Array.from({ length: 40 }, () => 'Title line')
+    );
+
+    await exportNotePdf({ title: 'Long title', content: '<p>Body</p>' });
+
+    const titleOrder = Math.max(
+      ...mockDoc.text.mock.calls.map(([value], index) =>
+        value === 'Title line' ? mockDoc.text.mock.invocationCallOrder[index] : 0
+      )
+    );
+    const lastBefore = (mock) => {
+      let found;
+      mock.mock.calls.forEach((call, index) => {
+        if (mock.mock.invocationCallOrder[index] < titleOrder) found = call;
+      });
+      return found;
+    };
+
+    expect(mockDoc.addPage).toHaveBeenCalled();
+    expect(lastBefore(mockDoc.setFont)).toEqual(['helvetica', 'bold']);
+    expect(lastBefore(mockDoc.setFontSize)).toEqual([20]);
+    expect(lastBefore(mockDoc.setTextColor)).toEqual([36, 31, 26]);
+  });
 });

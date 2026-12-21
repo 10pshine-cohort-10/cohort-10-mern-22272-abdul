@@ -101,6 +101,26 @@ const collectRuns = (node, style, runs) => {
 
 const hasText = (runs) => runs.some((run) => !run.lineBreak && run.text.trim());
 
+const pushListItems = (listNode, depth, blocks) => {
+  const ordered = listNode.tagName.toLowerCase() === 'ol';
+  let index = 0;
+  Array.from(listNode.children).forEach((item) => {
+    if (item.tagName.toLowerCase() !== 'li') return;
+    index += 1;
+    const runs = [];
+    collectRuns(item, {}, runs);
+    if (hasText(runs)) {
+      blocks.push({ type: 'listItem', ordered, index, depth, runs });
+    }
+    Array.from(item.children).forEach((child) => {
+      const childTag = child.tagName.toLowerCase();
+      if (childTag === 'ul' || childTag === 'ol') {
+        pushListItems(child, depth + 1, blocks);
+      }
+    });
+  });
+};
+
 const parseBlocks = (content) => {
   const value = typeof content === 'string' ? content.trim() : '';
   if (!value) return [];
@@ -123,14 +143,7 @@ const parseBlocks = (content) => {
     if (node.nodeType !== 1) return;
     const tag = node.tagName.toLowerCase();
     if (tag === 'ul' || tag === 'ol') {
-      Array.from(node.children).forEach((item, index) => {
-        if (item.tagName.toLowerCase() !== 'li') return;
-        const runs = [];
-        collectRuns(item, {}, runs);
-        if (hasText(runs)) {
-          blocks.push({ type: 'listItem', ordered: tag === 'ol', index: index + 1, runs });
-        }
-      });
+      pushListItems(node, 0, blocks);
       return;
     }
     if (tag === 'blockquote') {
@@ -347,7 +360,7 @@ const getBlockStyle = (block) => {
       spaceBefore: 0.5,
       spaceAfter: 1.2,
       color: COLORS.body,
-      indent: 7,
+      indent: 7 + (block.depth || 0) * 5.5,
     };
   }
   return {
@@ -415,7 +428,12 @@ const renderBlock = (doc, state, block) => {
         doc.text(`${block.index}.`, MARGIN + style.indent - 2, baseline, { align: 'right' });
       } else {
         doc.setFillColor(style.color[0], style.color[1], style.color[2]);
-        doc.circle(MARGIN + 3.2, baseline - style.size * PT_TO_MM * 0.3, 0.55, 'F');
+        doc.circle(
+          MARGIN + style.indent - 3.8,
+          baseline - style.size * PT_TO_MM * 0.3,
+          0.55,
+          'F'
+        );
       }
     }
     drawLine(doc, line, x, baseline, style.color);
@@ -449,6 +467,9 @@ const renderNote = (doc, state, note, isFirstNote) => {
   doc.setTextColor(...COLORS.ink);
   titleLines.forEach((line) => {
     ensureSpace(doc, state, titleLineHeight);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(20);
+    doc.setTextColor(...COLORS.ink);
     doc.text(line, MARGIN, state.y + titleLineHeight * 0.75);
     state.y += titleLineHeight;
   });

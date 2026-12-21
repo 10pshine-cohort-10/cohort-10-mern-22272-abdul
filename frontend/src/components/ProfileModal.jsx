@@ -1,7 +1,11 @@
 import { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { User, Mail, FileText, LogOut, X } from 'lucide-react';
+import useFocusTrap from '../hooks/useFocusTrap';
 
 const ProfileModal = ({ user, notesCount, onClose, onLogout }) => {
+  const dialogRef = useFocusTrap();
+
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') onClose();
@@ -10,15 +14,17 @@ const ProfileModal = ({ user, notesCount, onClose, onLogout }) => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [onClose]);
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-50 bg-black/45 backdrop-blur-[2px] flex items-center justify-center px-4"
       onClick={onClose}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="profile-modal-title"
+        tabIndex={-1}
         className="w-full max-w-md bg-card rounded-2xl border border-line shadow-xl p-6"
         onClick={(e) => e.stopPropagation()}
       >
@@ -74,6 +80,7 @@ const ProfileModal = ({ user, notesCount, onClose, onLogout }) => {
           <button
             type="button"
             onClick={onClose}
+            data-autofocus
             className="inline-flex items-center justify-center h-9 px-4 text-sm font-medium text-ink bg-card border border-line hover:bg-canvas rounded-lg transition cursor-pointer"
           >
             Close
@@ -88,7 +95,8 @@ const ProfileModal = ({ user, notesCount, onClose, onLogout }) => {
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 

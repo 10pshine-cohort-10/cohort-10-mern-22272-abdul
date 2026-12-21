@@ -1,5 +1,7 @@
 import { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { AlertTriangle, X } from 'lucide-react';
+import useFocusTrap from '../hooks/useFocusTrap';
 
 const ConfirmModal = ({
   title = 'Confirm Delete',
@@ -9,6 +11,8 @@ const ConfirmModal = ({
   onConfirm,
   onCancel,
 }) => {
+  const dialogRef = useFocusTrap();
+
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') onCancel();
@@ -17,15 +21,17 @@ const ConfirmModal = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [onCancel]);
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-50 bg-black/45 backdrop-blur-[2px] flex items-center justify-center px-4"
       onClick={onCancel}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="confirm-modal-title"
+        tabIndex={-1}
         className="w-full max-w-sm bg-card rounded-2xl border border-line shadow-xl p-6"
         onClick={(e) => e.stopPropagation()}
       >
@@ -54,6 +60,7 @@ const ConfirmModal = ({
           <button
             type="button"
             onClick={onCancel}
+            data-autofocus
             className="inline-flex items-center justify-center h-9 px-4 text-sm font-medium text-ink bg-card border border-line hover:bg-canvas rounded-lg transition cursor-pointer"
           >
             {cancelText}
@@ -67,7 +74,8 @@ const ConfirmModal = ({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 

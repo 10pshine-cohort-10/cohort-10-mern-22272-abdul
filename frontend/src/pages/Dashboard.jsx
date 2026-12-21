@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import ReactQuill from 'react-quill-new';
 import 'react-quill-new/dist/quill.snow.css';
@@ -33,6 +34,7 @@ import ProfileModal from '../components/ProfileModal';
 import ConfirmModal from '../components/ConfirmModal';
 import ThemeToggle from '../components/ThemeToggle';
 import { useToast } from '../components/Toast';
+import useFocusTrap from '../hooks/useFocusTrap';
 
 const htmlPattern = /^<(p|h[1-6]|ul|ol|blockquote)\b[^>]*>[\s\S]*$/i;
 
@@ -111,13 +113,26 @@ const escapeHtml = (value) => {
     .replace(/>/g, '&gt;');
 };
 
-const getDraftKey = () => {
+const readStoredUser = () => {
   try {
-    const storedUser = JSON.parse(localStorage.getItem('user') || 'null');
-    return storedUser?.id ? `noteDraft_${storedUser.id}` : 'noteDraft';
+    return JSON.parse(localStorage.getItem('user') || 'null');
   } catch {
-    return 'noteDraft';
+    return null;
   }
+};
+
+const isSameSession = (session) => {
+  const storedUser = readStoredUser();
+  return (
+    localStorage.getItem('token') === session.token &&
+    (storedUser?.id || null) === session.userId
+  );
+};
+
+const ensureSession = (session) => {
+  if (isSameSession(session)) return true;
+  window.location.reload();
+  return false;
 };
 
 const readDraft = (key) => {
@@ -130,7 +145,12 @@ const readDraft = (key) => {
 };
 
 const Dashboard = () => {
-  const draftKey = getDraftKey();
+  const [user] = useState(() => readStoredUser());
+  const [session] = useState(() => ({
+    token: localStorage.getItem('token'),
+    userId: readStoredUser()?.id || null,
+  }));
+  const draftKey = session.userId ? `noteDraft_${session.userId}` : 'noteDraft';
   const [notes, setNotes] = useState([]);
   const [title, setTitle] = useState(() => readDraft(draftKey).title);
   const [content, setContent] = useState(() => readDraft(draftKey).content);
@@ -147,18 +167,23 @@ const Dashboard = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [deleteTargetId, setDeleteTargetId] = useState(null);
   const fileInputRef = useRef(null);
+  const searchInputRef = useRef(null);
   const notesVersionRef = useRef(0);
+  const editorDialogRef = useFocusTrap(isEditorOpen);
 
   const navigate = useNavigate();
   const toast = useToast();
-  const user = JSON.parse(localStorage.getItem('user'));
 
   const fetchNotes = async () => {
+    if (!ensureSession(session)) return;
     const versionAtStart = notesVersionRef.current;
     try {
       const res = await api.get('/notes');
+      if (!ensureSession(session)) return;
       if (notesVersionRef.current === versionAtStart) {
         setNotes(res.data);
+      } else {
+        await fetchNotes();
       }
     } catch (error) {
       if (error.response?.status === 401 || error.response?.status === 403) {
@@ -178,7 +203,6 @@ const Dashboard = () => {
       return undefined;
     }
 
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchNotes().catch(console.error);
 
     const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
@@ -192,6 +216,7 @@ const Dashboard = () => {
     });
 
     socket.on('note:created', (newNote) => {
+      if (!ensureSession(session)) return;
       notesVersionRef.current += 1;
       setNotes((prev) =>
         prev.some((n) => n._id === newNote._id) ? prev : [newNote, ...prev]
@@ -199,6 +224,7 @@ const Dashboard = () => {
     });
 
     socket.on('note:updated', (updatedNote) => {
+      if (!ensureSession(session)) return;
       notesVersionRef.current += 1;
       setNotes((prev) =>
         prev.map((n) => (n._id === updatedNote._id ? updatedNote : n))
@@ -206,16 +232,16 @@ const Dashboard = () => {
     });
 
     socket.on('note:deleted', (deletedId) => {
+      if (!ensureSession(session)) return;
       notesVersionRef.current += 1;
       setNotes((prev) => prev.filter((n) => n._id !== deletedId));
       setEditId((current) => {
-        if (current === deletedId) {
-          setTitle('');
-          setContent('');
-          setIsEditorOpen(false);
-          return null;
-        }
-        return current;
+        if (current !== deletedId) return current;
+        const draft = readDraft(draftKey);
+        setTitle(draft.title);
+        setContent(draft.content);
+        setIsEditorOpen(false);
+        return null;
       });
     });
 
@@ -224,6 +250,18 @@ const Dashboard = () => {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [navigate]);
+
+  useEffect(() => {
+    const handleStorage = (event) => {
+      if (event.key !== null && event.key !== 'token' && event.key !== 'user') return;
+      if (!isSameSession(session)) {
+        window.location.reload();
+      }
+    };
+    window.addEventListener('storage', handleStorage);
+    return () => window.removeEventListener('storage', handleStorage);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (editId) return;
@@ -278,6 +316,10 @@ const Dashboard = () => {
     }
 
     setIsSubmitting(true);
+    if (!ensureSession(session)) {
+      setIsSubmitting(false);
+      return;
+    }
 
     if (editId && !/^[0-9a-fA-F]{24}$/.test(editId)) {
       toast.error('Invalid Note ID');
@@ -339,14 +381,20 @@ const Dashboard = () => {
     const id = deleteTargetId;
     setDeleteTargetId(null);
     if (!id) return;
+    if (!ensureSession(session)) return;
 
     try {
       await api.delete(`/notes/${encodeURIComponent(id)}`);
       if (editId === id) {
         closeEditor();
       }
-      fetchNotes().catch(console.error);
+      await fetchNotes().catch(console.error);
       toast.deleted('Your note has been deleted permanently.');
+      window.setTimeout(() => {
+        if (document.activeElement === document.body) {
+          searchInputRef.current?.focus();
+        }
+      }, 0);
     } catch {
       toast.error('Failed to delete note');
     }
@@ -424,8 +472,17 @@ const Dashboard = () => {
       }
 
       for (const item of imported) {
-        if (typeof item?.title === 'string' && item.title.trim() && !isNoteContentEmpty(item.content)) {
-          await api.post('/notes', { title: item.title.trim(), content: item.content });
+        if (!ensureSession(session)) return;
+        const hasTitle = typeof item?.title === 'string' && item.title.trim();
+        const contentIsString = typeof item?.content === 'string';
+        const hasValidContent = contentIsString && !isNoteContentEmpty(item.content);
+        const isLegacyEmpty =
+          item?.content == null || (contentIsString && isNoteContentEmpty(item.content));
+        if (hasTitle && (hasValidContent || isLegacyEmpty)) {
+          await api.post('/notes', {
+            title: item.title.trim(),
+            content: hasValidContent ? item.content : '<p>No content</p>',
+          });
           importedCount += 1;
         } else {
           skippedCount += 1;
@@ -685,6 +742,7 @@ const Dashboard = () => {
               <div className="relative w-full sm:w-56 md:w-72">
                 <Search className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
+                  ref={searchInputRef}
                   type="text"
                   placeholder="Search notes..."
                   value={searchQuery}
@@ -932,15 +990,18 @@ const Dashboard = () => {
         </main>
       </div>
 
-      {isEditorOpen && (
-        <div
-          className="no-print fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-start sm:items-center justify-center p-0 sm:p-4 overflow-y-auto"
-          onClick={closeEditor}
-        >
+      {isEditorOpen &&
+        createPortal(
           <div
+            className="no-print fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-start sm:items-center justify-center p-0 sm:p-4 overflow-y-auto"
+            onClick={closeEditor}
+          >
+          <div
+            ref={editorDialogRef}
             role="dialog"
             aria-modal="true"
             aria-labelledby="editor-title"
+            tabIndex={-1}
             className="w-full sm:max-w-2xl min-h-screen sm:min-h-0 sm:my-6 sm:max-h-[90vh] bg-card sm:rounded-2xl border border-line shadow-2xl flex flex-col overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
@@ -984,7 +1045,7 @@ const Dashboard = () => {
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
                     required
-                    autoFocus
+                    data-autofocus
                     className="w-full bg-transparent border-0 border-b border-line pb-2.5 text-xl sm:text-2xl font-semibold tracking-tight text-ink placeholder:text-muted/45 focus:outline-none focus:border-accent transition"
                   />
                 </div>
@@ -1038,7 +1099,8 @@ const Dashboard = () => {
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {showProfile && (
