@@ -354,10 +354,18 @@ describe('Notes API Tests', () => {
       .set('Authorization', `Bearer ${token}`);
     expect(trashRes).to.have.status(200);
 
-    const res = await chai
+    const unconfirmedRes = await chai
       .request(app)
       .delete(`/api/notes/${organizedNoteId}/permanent`)
       .set('Authorization', `Bearer ${token}`);
+    expect(unconfirmedRes).to.have.status(400);
+    expect(unconfirmedRes.body).to.have.property('message').eql('Trash timestamp is required');
+
+    const res = await chai
+      .request(app)
+      .delete(`/api/notes/${organizedNoteId}/permanent`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ deletedAt: trashRes.body.note.deletedAt });
     expect(res).to.have.status(200);
     expect(res.body).to.have.property('message').eql('Note permanently deleted');
 
@@ -390,5 +398,80 @@ describe('Notes API Tests', () => {
       .set('Authorization', `Bearer ${token}`);
     expect(res).to.have.status(200);
     expect(res.body).to.have.property('message').eql('Note moved to trash');
+  });
+
+  it('should move a note to trash via PATCH and reject a duplicate move', async () => {
+    const createRes = await chai
+      .request(app)
+      .post('/api/notes')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ title: 'Patch Trash', content: 'Patch trash content' });
+    expect(createRes).to.have.status(201);
+
+    const res = await chai
+      .request(app)
+      .patch(`/api/notes/${createRes.body._id}/trash`)
+      .set('Authorization', `Bearer ${token}`);
+    expect(res).to.have.status(200);
+    expect(res.body).to.have.property('message').eql('Note moved to trash');
+    expect(res.body.note).to.have.property('deletedAt').that.is.a('string');
+
+    const duplicateRes = await chai
+      .request(app)
+      .patch(`/api/notes/${createRes.body._id}/trash`)
+      .set('Authorization', `Bearer ${token}`);
+    expect(duplicateRes).to.have.status(400);
+    expect(duplicateRes.body).to.have.property('message').eql('Note is already in trash');
+  });
+
+  it('should bind permanent deletion to the confirmed trash entry', async () => {
+    const createRes = await chai
+      .request(app)
+      .post('/api/notes')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ title: 'Stale Trash Entry', content: 'Stale trash content' });
+    expect(createRes).to.have.status(201);
+    const targetId = createRes.body._id;
+
+    const firstTrash = await chai
+      .request(app)
+      .patch(`/api/notes/${targetId}/trash`)
+      .set('Authorization', `Bearer ${token}`);
+    expect(firstTrash).to.have.status(200);
+    const firstDeletedAt = firstTrash.body.note.deletedAt;
+
+    await chai
+      .request(app)
+      .patch(`/api/notes/${targetId}/restore`)
+      .set('Authorization', `Bearer ${token}`);
+
+    await new Promise((resolve) => setTimeout(resolve, 5));
+
+    const secondTrash = await chai
+      .request(app)
+      .patch(`/api/notes/${targetId}/trash`)
+      .set('Authorization', `Bearer ${token}`);
+    expect(secondTrash).to.have.status(200);
+    expect(secondTrash.body.note.deletedAt).to.not.eql(firstDeletedAt);
+
+    const staleDelete = await chai
+      .request(app)
+      .delete(`/api/notes/${targetId}/permanent`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ deletedAt: firstDeletedAt });
+    expect(staleDelete).to.have.status(409);
+
+    const stillInTrash = await chai
+      .request(app)
+      .get('/api/notes/trash')
+      .set('Authorization', `Bearer ${token}`);
+    expect(stillInTrash.body.map((n) => n._id)).to.include(targetId);
+
+    const confirmedDelete = await chai
+      .request(app)
+      .delete(`/api/notes/${targetId}/permanent`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ deletedAt: secondTrash.body.note.deletedAt });
+    expect(confirmedDelete).to.have.status(200);
   });
 });

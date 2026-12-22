@@ -5,6 +5,8 @@ const mockDoc = {
   setFont: jest.fn(),
   setFontSize: jest.fn(),
   setTextColor: jest.fn(),
+  addFileToVFS: jest.fn(),
+  addFont: jest.fn(),
   roundedRect: jest.fn(),
   rect: jest.fn(),
   line: jest.fn(),
@@ -29,6 +31,10 @@ import { exportNotePdf, exportNotesPdf } from './pdf';
 describe('PDF export', () => {
   beforeAll(() => {
     jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    global.fetch = jest.fn(async () => ({
+      ok: true,
+      arrayBuffer: async () => new Uint8Array([0, 1, 0, 0]).buffer,
+    }));
   });
 
   beforeEach(() => {
@@ -114,8 +120,62 @@ describe('PDF export', () => {
     };
 
     expect(mockDoc.addPage).toHaveBeenCalled();
-    expect(lastBefore(mockDoc.setFont)).toEqual(['helvetica', 'bold']);
+    expect(lastBefore(mockDoc.setFont)).toEqual(['NotoSansSC', 'bold']);
     expect(lastBefore(mockDoc.setFontSize)).toEqual([20]);
     expect(lastBefore(mockDoc.setTextColor)).toEqual([36, 31, 26]);
+  });
+
+  test('embeds Unicode fonts and renders Chinese text with matching variants', async () => {
+    await exportNotePdf({
+      title: '你好世界',
+      content: '<p>中文内容 <strong>粗体</strong> <em>斜体</em></p>',
+    });
+
+    expect(mockDoc.addFont).toHaveBeenCalledWith(
+      'NotoSansSC-Regular.ttf',
+      'NotoSansSC',
+      'normal'
+    );
+    expect(mockDoc.addFont).toHaveBeenCalledWith(
+      'NotoSansSC-Bold.ttf',
+      'NotoSansSC',
+      'bold'
+    );
+    expect(mockDoc.addFont).toHaveBeenCalledWith(
+      'NotoSansSC-Italic.ttf',
+      'NotoSansSC',
+      'italic'
+    );
+    expect(mockDoc.addFont).toHaveBeenCalledWith(
+      'NotoSansSC-BoldItalic.ttf',
+      'NotoSansSC',
+      'bolditalic'
+    );
+    expect(mockDoc.setFont).toHaveBeenCalledWith('NotoSansSC', 'bold');
+    expect(mockDoc.setFont).toHaveBeenCalledWith('NotoSansSC', 'italic');
+    expect(
+      mockDoc.setFont.mock.calls.some(([family]) => family === 'helvetica')
+    ).toBe(false);
+    expect(
+      mockDoc.text.mock.calls.some(([value]) => String(value).includes('中文内容'))
+    ).toBe(true);
+  });
+
+  test('preserves paragraphs and lists inside blockquotes', async () => {
+    await exportNotePdf({
+      title: 'Quoted',
+      content:
+        '<blockquote><p>QuotedParagraph</p><ul><li>QuotedBullet</li></ul><ol><li>QuotedNumber</li></ol></blockquote>',
+    });
+
+    expect(
+      mockDoc.text.mock.calls.some(([value]) => value === 'QuotedParagraph')
+    ).toBe(true);
+    expect(
+      mockDoc.text.mock.calls.some(([value]) => value === 'QuotedBullet')
+    ).toBe(true);
+    expect(
+      mockDoc.text.mock.calls.some(([value]) => value === 'QuotedNumber')
+    ).toBe(true);
   });
 });

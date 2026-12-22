@@ -35,6 +35,12 @@ router.patch(
 );
 
 router.patch(
+  "/:id/trash",
+  authMiddleware,
+  noteController.deleteNote
+);
+
+router.patch(
   "/:id/restore",
   authMiddleware,
   noteController.restoreNote

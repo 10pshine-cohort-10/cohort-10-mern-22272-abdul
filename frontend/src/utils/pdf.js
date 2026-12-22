@@ -1,5 +1,6 @@
 import { jsPDF } from 'jspdf';
 import DOMPurify from 'dompurify';
+import { PDF_FONT_FAMILY, applyPdfFonts, loadPdfFonts } from './pdfFonts';
 
 const PAGE_WIDTH = 210;
 const PAGE_HEIGHT = 297;
@@ -101,23 +102,66 @@ const collectRuns = (node, style, runs) => {
 
 const hasText = (runs) => runs.some((run) => !run.lineBreak && run.text.trim());
 
-const pushListItems = (listNode, depth, blocks) => {
+const pushListItems = (listNode, depth, blocks, options = {}) => {
   const ordered = listNode.tagName.toLowerCase() === 'ol';
+  const quoted = Boolean(options.quote);
+  const runStyle = quoted ? { italic: true } : {};
   let index = 0;
   Array.from(listNode.children).forEach((item) => {
     if (item.tagName.toLowerCase() !== 'li') return;
     index += 1;
     const runs = [];
-    collectRuns(item, {}, runs);
+    collectRuns(item, runStyle, runs);
     if (hasText(runs)) {
-      blocks.push({ type: 'listItem', ordered, index, depth, runs });
+      blocks.push({ type: 'listItem', ordered, index, depth, runs, quote: quoted });
     }
     Array.from(item.children).forEach((child) => {
       const childTag = child.tagName.toLowerCase();
       if (childTag === 'ul' || childTag === 'ol') {
-        pushListItems(child, depth + 1, blocks);
+        pushListItems(child, depth + 1, blocks, options);
       }
     });
+  });
+};
+
+const parseContainer = (container, blocks, options = {}) => {
+  const quoted = Boolean(options.quote);
+  Array.from(container.childNodes).forEach((node) => {
+    if (node.nodeType === 3) {
+      const text = node.textContent.trim();
+      if (!text) return;
+      if (quoted) {
+        blocks.push({ type: 'quote', runs: [createRun(text, { italic: true })] });
+      } else {
+        blocks.push({ type: 'paragraph', runs: [createRun(text, {})] });
+      }
+      return;
+    }
+    if (node.nodeType !== 1) return;
+    const tag = node.tagName.toLowerCase();
+    if (tag === 'ul' || tag === 'ol') {
+      pushListItems(node, 0, blocks, { quote: quoted });
+      return;
+    }
+    if (tag === 'blockquote') {
+      parseContainer(node, blocks, { quote: true });
+      return;
+    }
+    if (quoted && ['div', 'section', 'article'].includes(tag)) {
+      parseContainer(node, blocks, { quote: true });
+      return;
+    }
+    const isHeading = /^h[1-6]$/.test(tag);
+    const runs = [];
+    collectRuns(node, { bold: isHeading, italic: quoted }, runs);
+    if (!hasText(runs)) return;
+    if (quoted) {
+      blocks.push({ type: 'quote', runs });
+    } else if (isHeading) {
+      blocks.push({ type: 'heading', level: Number(tag[1]), runs });
+    } else {
+      blocks.push({ type: 'paragraph', runs });
+    }
   });
 };
 
@@ -134,40 +178,7 @@ const parseBlocks = (content) => {
   const clean = DOMPurify.sanitize(value);
   const root = new DOMParser().parseFromString(clean, 'text/html').body;
   const blocks = [];
-  Array.from(root.childNodes).forEach((node) => {
-    if (node.nodeType === 3) {
-      const text = node.textContent.trim();
-      if (text) blocks.push({ type: 'paragraph', runs: [createRun(text, {})] });
-      return;
-    }
-    if (node.nodeType !== 1) return;
-    const tag = node.tagName.toLowerCase();
-    if (tag === 'ul' || tag === 'ol') {
-      pushListItems(node, 0, blocks);
-      return;
-    }
-    if (tag === 'blockquote') {
-      const paragraphs = Array.from(node.children).filter(
-        (child) => child.tagName.toLowerCase() === 'p'
-      );
-      const sources = paragraphs.length ? paragraphs : [node];
-      sources.forEach((source) => {
-        const runs = [];
-        collectRuns(source, { italic: true }, runs);
-        if (hasText(runs)) blocks.push({ type: 'quote', runs });
-      });
-      return;
-    }
-    if (/^h[1-6]$/.test(tag)) {
-      const runs = [];
-      collectRuns(node, { bold: true }, runs);
-      if (hasText(runs)) blocks.push({ type: 'heading', level: Number(tag[1]), runs });
-      return;
-    }
-    const runs = [];
-    collectRuns(node, {}, runs);
-    if (hasText(runs)) blocks.push({ type: 'paragraph', runs });
-  });
+  parseContainer(root, blocks);
   return blocks;
 };
 
@@ -179,7 +190,7 @@ const getFontStyle = (run) => {
 };
 
 const setRunFont = (doc, run) => {
-  doc.setFont('helvetica', getFontStyle(run));
+  doc.setFont(PDF_FONT_FAMILY, getFontStyle(run));
   doc.setFontSize(run.size);
 };
 
@@ -303,11 +314,11 @@ const drawHeader = (doc, logo) => {
   } else {
     drawLogoFallback(doc, MARGIN, MARGIN, 10);
   }
-  doc.setFont('helvetica', 'bold');
+  doc.setFont(PDF_FONT_FAMILY, 'bold');
   doc.setFontSize(13);
   doc.setTextColor(...COLORS.ink);
   doc.text('Notes App', MARGIN + 13, MARGIN + 6.8);
-  doc.setFont('helvetica', 'normal');
+  doc.setFont(PDF_FONT_FAMILY, 'normal');
   doc.setFontSize(8.5);
   doc.setTextColor(...COLORS.muted);
   doc.text(formatDate(), PAGE_WIDTH - MARGIN, MARGIN + 6.4, { align: 'right' });
@@ -320,7 +331,7 @@ const addFooters = (doc) => {
   const total = doc.getNumberOfPages();
   for (let page = 1; page <= total; page += 1) {
     doc.setPage(page);
-    doc.setFont('helvetica', 'normal');
+    doc.setFont(PDF_FONT_FAMILY, 'normal');
     doc.setFontSize(8);
     doc.setTextColor(...COLORS.muted);
     doc.text('Notes App', MARGIN, PAGE_HEIGHT - 10);
@@ -359,8 +370,9 @@ const getBlockStyle = (block) => {
       lineFactor: 1.5,
       spaceBefore: 0.5,
       spaceAfter: 1.2,
-      color: COLORS.body,
+      color: block.quote ? COLORS.muted : COLORS.body,
       indent: 7 + (block.depth || 0) * 5.5,
+      quote: Boolean(block.quote),
     };
   }
   return {
@@ -422,7 +434,7 @@ const renderBlock = (doc, state, block) => {
     }
     if (block.type === 'listItem' && lineIndex === 0) {
       if (block.ordered) {
-        doc.setFont('helvetica', 'normal');
+        doc.setFont(PDF_FONT_FAMILY, style.quote ? 'italic' : 'normal');
         doc.setFontSize(style.size);
         doc.setTextColor(style.color[0], style.color[1], style.color[2]);
         doc.text(`${block.index}.`, MARGIN + style.indent - 2, baseline, { align: 'right' });
@@ -444,7 +456,7 @@ const renderBlock = (doc, state, block) => {
 
 const renderNote = (doc, state, note, isFirstNote) => {
   const title = String(note.title || '').trim() || 'Untitled';
-  doc.setFont('helvetica', 'bold');
+  doc.setFont(PDF_FONT_FAMILY, 'bold');
   doc.setFontSize(20);
   const titleLines = doc.splitTextToSize(title, CONTENT_WIDTH);
   const titleLineHeight = 20 * PT_TO_MM * 1.3;
@@ -462,19 +474,19 @@ const renderNote = (doc, state, note, isFirstNote) => {
     }
   }
 
-  doc.setFont('helvetica', 'bold');
+  doc.setFont(PDF_FONT_FAMILY, 'bold');
   doc.setFontSize(20);
   doc.setTextColor(...COLORS.ink);
   titleLines.forEach((line) => {
     ensureSpace(doc, state, titleLineHeight);
-    doc.setFont('helvetica', 'bold');
+    doc.setFont(PDF_FONT_FAMILY, 'bold');
     doc.setFontSize(20);
     doc.setTextColor(...COLORS.ink);
     doc.text(line, MARGIN, state.y + titleLineHeight * 0.75);
     state.y += titleLineHeight;
   });
   const dateText = formatDate(note.updatedAt || note.createdAt);
-  doc.setFont('helvetica', 'normal');
+  doc.setFont(PDF_FONT_FAMILY, 'normal');
   doc.setFontSize(9);
   doc.setTextColor(...COLORS.muted);
   ensureSpace(doc, state, 5);
@@ -486,7 +498,7 @@ const renderNote = (doc, state, note, isFirstNote) => {
   state.y += 5.5;
   const blocks = parseBlocks(note.content);
   if (!blocks.length) {
-    doc.setFont('helvetica', 'italic');
+    doc.setFont(PDF_FONT_FAMILY, 'italic');
     doc.setFontSize(11);
     doc.setTextColor(...COLORS.muted);
     ensureSpace(doc, state, 6);
@@ -506,8 +518,9 @@ const safeFileName = (value) => {
 };
 
 export const exportNotePdf = async (note) => {
-  const logo = await getLogoDataUrl();
+  const [logo, fonts] = await Promise.all([getLogoDataUrl(), loadPdfFonts()]);
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+  applyPdfFonts(doc, fonts);
   drawHeader(doc, logo);
   const state = { y: TOP, logo };
   renderNote(doc, state, note, true);
@@ -516,13 +529,14 @@ export const exportNotePdf = async (note) => {
 };
 
 export const exportNotesPdf = async (notes) => {
-  const logo = await getLogoDataUrl();
+  const [logo, fonts] = await Promise.all([getLogoDataUrl(), loadPdfFonts()]);
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+  applyPdfFonts(doc, fonts);
   drawHeader(doc, logo);
   const state = { y: TOP, logo };
   const list = Array.isArray(notes) ? notes : [];
   if (!list.length) {
-    doc.setFont('helvetica', 'italic');
+    doc.setFont(PDF_FONT_FAMILY, 'italic');
     doc.setFontSize(11);
     doc.setTextColor(...COLORS.muted);
     doc.text('No notes available', MARGIN, state.y + 5);

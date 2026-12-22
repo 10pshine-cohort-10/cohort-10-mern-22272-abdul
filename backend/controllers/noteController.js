@@ -77,6 +77,12 @@ const getOwnedNote = async (id, userId, action) => {
   return note;
 };
 
+const stateConflict = (message) => {
+  const error = new Error(message);
+  error.status = 409;
+  return error;
+};
+
 const getNotes = async (req, res, next) => {
   try {
     const notes = await Note.find({ user: req.user.id, deletedAt: null }).sort({
@@ -192,15 +198,14 @@ const updateNote = async (req, res, next) => {
       updates.colorLabel = colorLabel;
     }
 
-    const updatedNote = await Note.findByIdAndUpdate(
-      req.params.id,
+    const updatedNote = await Note.findOneAndUpdate(
+      { _id: req.params.id, user: req.user.id, deletedAt: null },
       updates,
       { returnDocument: 'after', runValidators: true }
     );
 
     if (!updatedNote) {
-      res.status(404);
-      throw new Error('Note not found');
+      throw stateConflict('Note is no longer active');
     }
 
     req.app.get('io')?.to(req.user.id).emit('note:updated', updatedNote);
@@ -225,11 +230,18 @@ const togglePin = async (req, res, next) => {
       throw new Error('isPinned must be a boolean');
     }
 
-    note.isPinned = req.body.isPinned;
-    await note.save();
+    const updatedNote = await Note.findOneAndUpdate(
+      { _id: req.params.id, user: req.user.id, deletedAt: null },
+      { isPinned: req.body.isPinned },
+      { returnDocument: 'after', runValidators: true }
+    );
 
-    req.app.get('io')?.to(req.user.id).emit('note:updated', note);
-    res.status(200).json(note);
+    if (!updatedNote) {
+      throw stateConflict('Note is no longer active');
+    }
+
+    req.app.get('io')?.to(req.user.id).emit('note:updated', updatedNote);
+    res.status(200).json(updatedNote);
   } catch (error) {
     if (error.status) res.status(error.status);
     next(error);
@@ -245,11 +257,19 @@ const deleteNote = async (req, res, next) => {
       throw new Error('Note is already in trash');
     }
 
-    note.deletedAt = new Date();
-    await note.save();
+    const trashedNote = await Note.findOneAndUpdate(
+      { _id: req.params.id, user: req.user.id, deletedAt: null },
+      { deletedAt: new Date() },
+      { returnDocument: 'after' }
+    );
+
+    if (!trashedNote) {
+      throw stateConflict('Note is already in trash');
+    }
+
     logger.info(`Note moved to trash by user: ${req.user.email}`);
-    req.app.get('io')?.to(req.user.id).emit('note:trashed', note);
-    res.status(200).json({ message: 'Note moved to trash', note });
+    req.app.get('io')?.to(req.user.id).emit('note:trashed', trashedNote);
+    res.status(200).json({ message: 'Note moved to trash', note: trashedNote });
   } catch (error) {
     if (error.status) res.status(error.status);
     next(error);
@@ -265,12 +285,19 @@ const restoreNote = async (req, res, next) => {
       throw new Error('Note is not in trash');
     }
 
-    note.deletedAt = null;
-    await note.save();
+    const restoredNote = await Note.findOneAndUpdate(
+      { _id: req.params.id, user: req.user.id, deletedAt: { $ne: null } },
+      { deletedAt: null },
+      { returnDocument: 'after' }
+    );
+
+    if (!restoredNote) {
+      throw stateConflict('Note is no longer in trash');
+    }
 
     logger.info(`Note restored by user: ${req.user.email}`);
-    req.app.get('io')?.to(req.user.id).emit('note:restored', note);
-    res.status(200).json(note);
+    req.app.get('io')?.to(req.user.id).emit('note:restored', restoredNote);
+    res.status(200).json(restoredNote);
   } catch (error) {
     if (error.status) res.status(error.status);
     next(error);
@@ -286,7 +313,28 @@ const permanentDeleteNote = async (req, res, next) => {
       throw new Error('Note must be in trash before permanent deletion');
     }
 
-    await note.deleteOne();
+    const { deletedAt } = req.body || {};
+    if (!deletedAt) {
+      res.status(400);
+      throw new Error('Trash timestamp is required');
+    }
+
+    const expectedDeletedAt = new Date(deletedAt);
+    if (Number.isNaN(expectedDeletedAt.getTime())) {
+      res.status(400);
+      throw new Error('Invalid trash timestamp');
+    }
+
+    const result = await Note.deleteOne({
+      _id: req.params.id,
+      user: req.user.id,
+      deletedAt: expectedDeletedAt,
+    });
+
+    if (result.deletedCount !== 1) {
+      throw stateConflict('Note is no longer in trash');
+    }
+
     logger.info(`Note permanently deleted by user: ${req.user.email}`);
     req.app.get('io')?.to(req.user.id).emit('note:deleted', req.params.id);
     res.status(200).json({ message: 'Note permanently deleted' });

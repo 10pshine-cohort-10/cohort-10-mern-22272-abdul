@@ -10,8 +10,45 @@ const FOCUSABLE_SELECTOR = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(', ');
 
-const FALLBACK_SELECTOR =
-  'header input, header button:not([disabled]), main button:not([disabled]), main input:not([disabled])';
+const FALLBACK_SELECTORS = [
+  'header input:not([disabled]):not([type="hidden"])',
+  'main input:not([disabled]):not([type="hidden"])',
+  'header button:not([disabled])',
+  'main button:not([disabled])',
+];
+
+const isRestorable = (element) => {
+  if (!element || !element.isConnected || element.disabled) return false;
+  if (typeof element.focus !== 'function') return false;
+  if (element.closest('[inert]')) return false;
+  if (element.getAttribute('aria-hidden') === 'true') return false;
+
+  const style = window.getComputedStyle ? window.getComputedStyle(element) : null;
+  if (style && (style.display === 'none' || style.visibility === 'hidden')) return false;
+
+  const rects = typeof element.getClientRects === 'function' ? element.getClientRects() : null;
+  if (rects && rects.length > 0) {
+    const rect = element.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return false;
+    if (
+      rect.right <= 0 ||
+      rect.bottom <= 0 ||
+      rect.left >= window.innerWidth ||
+      rect.top >= window.innerHeight
+    ) {
+      return false;
+    }
+  }
+  return true;
+};
+
+const findVisibleFallback = () => {
+  for (const selector of FALLBACK_SELECTORS) {
+    const candidate = Array.from(document.querySelectorAll(selector)).find(isRestorable);
+    if (candidate) return candidate;
+  }
+  return null;
+};
 
 const getFocusable = (container) =>
   Array.from(container.querySelectorAll(FOCUSABLE_SELECTOR)).filter(
@@ -64,11 +101,11 @@ const useFocusTrap = (active = true) => {
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
       if (root) root.removeAttribute('inert');
-      if (opener && opener.isConnected && typeof opener.focus === 'function') {
+      if (isRestorable(opener)) {
         opener.focus({ preventScroll: true });
         return;
       }
-      const fallback = document.querySelector(FALLBACK_SELECTOR);
+      const fallback = findVisibleFallback();
       if (fallback) fallback.focus({ preventScroll: true });
     };
   }, [active]);

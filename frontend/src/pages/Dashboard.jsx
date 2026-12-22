@@ -32,6 +32,7 @@ import {
   RotateCcw,
   Tag,
   Palette,
+  AlertCircle,
 } from 'lucide-react';
 import api from '../services/api';
 import { exportNotePdf, exportNotesPdf } from '../utils/pdf';
@@ -72,6 +73,7 @@ const mergeTags = (existing, rawValue) => {
     .filter(Boolean)
     .forEach((part) => {
       if (error) return;
+      if (next.some((tag) => tag.toLowerCase() === part.toLowerCase())) return;
       if (part.length > MAX_TAG_LENGTH) {
         error = `Tags must be ${MAX_TAG_LENGTH} characters or fewer`;
         return;
@@ -80,9 +82,7 @@ const mergeTags = (existing, rawValue) => {
         error = `A note can have at most ${MAX_TAGS} tags`;
         return;
       }
-      if (!next.some((tag) => tag.toLowerCase() === part.toLowerCase())) {
-        next.push(part);
-      }
+      next.push(part);
     });
   return { tags: next, error };
 };
@@ -215,6 +215,7 @@ const Dashboard = () => {
   const [colorLabel, setColorLabel] = useState(() => readDraft(draftKey).colorLabel);
   const [editId, setEditId] = useState(null);
   const [isEditorOpen, setIsEditorOpen] = useState(false);
+  const [editorError, setEditorError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [sortOrder, setSortOrder] = useState('newest');
@@ -224,6 +225,7 @@ const Dashboard = () => {
   const [sortOpen, setSortOpen] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [trashError, setTrashError] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [pinningId, setPinningId] = useState(null);
   const fileInputRef = useRef(null);
@@ -265,6 +267,7 @@ const Dashboard = () => {
       if (!ensureSession(session)) return;
       if (trashVersionRef.current === versionAtStart) {
         setTrashedNotes(res.data);
+        setTrashError(false);
       } else {
         await fetchTrash();
       }
@@ -273,19 +276,38 @@ const Dashboard = () => {
         localStorage.removeItem('token');
         navigate('/login');
         window.location.reload();
+      } else {
+        setTrashError(true);
       }
     }
   };
 
+  const clearEditorFields = () => {
+    setTitle('');
+    setContent('');
+    setTags([]);
+    setColorLabel('none');
+    setTagInput('');
+    setEditorError('');
+  };
+
+  const restoreCreateDraft = () => {
+    const draft = readDraft(draftKey);
+    setTitle(draft.title);
+    setContent(draft.content);
+    setTags(draft.tags);
+    setColorLabel(draft.colorLabel);
+    setTagInput('');
+    setEditorError('');
+  };
+
+  const reconcileLists = () =>
+    Promise.all([fetchNotes(), fetchTrash()]).catch(console.error);
+
   const resetAfterNoteRemoved = (removedId) => {
     setEditId((current) => {
       if (current !== removedId) return current;
-      const draft = readDraft(draftKey);
-      setTitle(draft.title);
-      setContent(draft.content);
-      setTags(draft.tags);
-      setColorLabel(draft.colorLabel);
-      setTagInput('');
+      restoreCreateDraft();
       setIsEditorOpen(false);
       return null;
     });
@@ -405,13 +427,10 @@ const Dashboard = () => {
 
   const openCreateEditor = () => {
     if (editId) {
-      const draft = readDraft(draftKey);
       setEditId(null);
-      setTitle(draft.title);
-      setContent(draft.content);
-      setTags(draft.tags);
-      setColorLabel(draft.colorLabel);
-      setTagInput('');
+      restoreCreateDraft();
+    } else {
+      setEditorError('');
     }
     setActiveView('notes');
     setSidebarOpen(false);
@@ -420,14 +439,10 @@ const Dashboard = () => {
 
   const closeEditor = () => {
     setIsEditorOpen(false);
+    setEditorError('');
     if (editId) {
-      const draft = readDraft(draftKey);
       setEditId(null);
-      setTitle(draft.title);
-      setContent(draft.content);
-      setTags(draft.tags);
-      setColorLabel(draft.colorLabel);
-      setTagInput('');
+      restoreCreateDraft();
     }
   };
 
@@ -443,15 +458,16 @@ const Dashboard = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setEditorError('');
 
     if (isNoteContentEmpty(content)) {
-      toast.error('Note content cannot be empty');
+      setEditorError('Note content cannot be empty');
       return;
     }
 
     const tagResult = mergeTags(tags, tagInput);
     if (tagResult.error) {
-      toast.error(tagResult.error);
+      setEditorError(tagResult.error);
       return;
     }
     const noteTags = tagResult.tags;
@@ -466,37 +482,39 @@ const Dashboard = () => {
       return;
     }
 
-    if (editId && !/^[0-9a-fA-F]{24}$/.test(editId)) {
-      toast.error('Invalid Note ID');
+    const isEditing = Boolean(editId);
+    if (isEditing && !/^[0-9a-fA-F]{24}$/.test(editId)) {
+      setEditorError('Invalid Note ID');
       setIsSubmitting(false);
       return;
     }
 
     try {
-      if (editId) {
+      if (isEditing) {
         await api.put(`/notes/${encodeURIComponent(editId)}`, {
           title,
           content,
           tags: noteTags,
           colorLabel,
         });
+        setEditId(null);
+        clearEditorFields();
+        restoreCreateDraft();
+        setIsEditorOpen(false);
+        setActiveView('notes');
         toast.updated('Your note has been updated successfully.');
       } else {
         await api.post('/notes', { title, content, tags: noteTags, colorLabel });
+        setEditId(null);
+        clearEditorFields();
+        setIsEditorOpen(false);
+        setActiveView('notes');
+        localStorage.removeItem(draftKey);
         toast.success('Your new note has been saved successfully.');
       }
-      setTitle('');
-      setContent('');
-      setTags([]);
-      setColorLabel('none');
-      setTagInput('');
-      setEditId(null);
-      setIsEditorOpen(false);
-      setActiveView('notes');
-      localStorage.removeItem(draftKey);
       fetchNotes().catch(console.error);
     } catch {
-      toast.error(editId ? 'Failed to update note' : 'Failed to create note');
+      setEditorError(isEditing ? 'Failed to update note' : 'Failed to create note');
     } finally {
       setIsSubmitting(false);
     }
@@ -504,6 +522,7 @@ const Dashboard = () => {
 
   const handleEditClick = (note) => {
     setEditId(note._id);
+    setEditorError('');
     setTitle(note.title);
     let editableContent = note.content || '';
     if (editableContent && !htmlPattern.test(editableContent)) {
@@ -534,12 +553,12 @@ const Dashboard = () => {
     setDeleteTarget({ id, permanent: false });
   };
 
-  const handlePermanentDelete = (id) => {
-    if (!/^[0-9a-fA-F]{24}$/.test(id)) {
+  const handlePermanentDelete = (note) => {
+    if (!/^[0-9a-fA-F]{24}$/.test(note._id)) {
       toast.error('Invalid Note ID');
       return;
     }
-    setDeleteTarget({ id, permanent: true });
+    setDeleteTarget({ id: note._id, permanent: true, deletedAt: note.deletedAt });
   };
 
   const confirmDelete = async () => {
@@ -548,41 +567,70 @@ const Dashboard = () => {
     if (!target) return;
     if (!ensureSession(session)) return;
 
-    const { id, permanent } = target;
+    const { id, permanent, deletedAt } = target;
+    const notesVersionAtStart = notesVersionRef.current;
+    const trashVersionAtStart = trashVersionRef.current;
+    const versionsChanged = () =>
+      notesVersionRef.current !== notesVersionAtStart ||
+      trashVersionRef.current !== trashVersionAtStart;
 
     try {
       if (permanent) {
-        await api.delete(`/notes/${encodeURIComponent(id)}/permanent`);
-        trashVersionRef.current += 1;
-        setTrashedNotes((prev) => prev.filter((n) => n._id !== id));
-        toast.deleted('Your note has been deleted permanently.');
+        await api.delete(`/notes/${encodeURIComponent(id)}/permanent`, {
+          data: { deletedAt },
+        });
+        if (!ensureSession(session)) return;
+        if (versionsChanged()) {
+          toast.deleted('Your note has been deleted permanently.');
+          await reconcileLists();
+        } else {
+          notesVersionRef.current += 1;
+          trashVersionRef.current += 1;
+          setNotes((prev) => prev.filter((n) => n._id !== id));
+          setTrashedNotes((prev) => prev.filter((n) => n._id !== id));
+          toast.deleted('Your note has been deleted permanently.');
+        }
       } else {
-        const res = await api.delete(`/notes/${encodeURIComponent(id)}`);
+        const res = await api.patch(`/notes/${encodeURIComponent(id)}/trash`);
+        if (!ensureSession(session)) return;
         const trashedNote = res.data?.note;
-        notesVersionRef.current += 1;
-        trashVersionRef.current += 1;
-        setNotes((prev) => prev.filter((n) => n._id !== id));
-        if (trashedNote) {
+        if (editId === id) closeEditor();
+        if (versionsChanged() || !trashedNote?._id) {
+          toast.deleted('Note moved to Trash. You can restore it later.');
+          await reconcileLists();
+        } else {
+          notesVersionRef.current += 1;
+          trashVersionRef.current += 1;
+          setNotes((prev) => prev.filter((n) => n._id !== id));
           setTrashedNotes((prev) =>
             prev.some((n) => n._id === id)
               ? prev.map((n) => (n._id === id ? trashedNote : n))
               : [trashedNote, ...prev]
           );
+          toast.deleted('Note moved to Trash. You can restore it later.');
         }
-        if (editId === id) {
-          closeEditor();
-        }
-        toast.deleted('Note moved to Trash. You can restore it later.');
       }
       window.setTimeout(() => {
         if (document.activeElement === document.body) {
           searchInputRef.current?.focus();
         }
       }, 0);
-    } catch {
-      toast.error(
-        permanent ? 'Failed to delete note permanently' : 'Failed to move note to trash'
-      );
+    } catch (error) {
+      const status = error.response?.status;
+      if (status === 409 || status === 404) {
+        await reconcileLists();
+        if (permanent) {
+          toast.error('This note is no longer in Trash. Nothing was deleted.');
+        } else if (status === 409) {
+          toast.error('This note was already moved to Trash.');
+        } else {
+          toast.error('This note could not be moved to Trash. Your notes were refreshed.');
+        }
+      } else {
+        toast.error(
+          permanent ? 'Failed to delete note permanently' : 'Failed to move note to trash'
+        );
+      }
     }
   };
 
@@ -593,22 +641,37 @@ const Dashboard = () => {
     }
     if (!ensureSession(session)) return;
 
+    const notesVersionAtStart = notesVersionRef.current;
+    const trashVersionAtStart = trashVersionRef.current;
     try {
       const res = await api.patch(`/notes/${encodeURIComponent(id)}/restore`);
+      if (!ensureSession(session)) return;
       const restoredNote = res.data;
+      const versionsChanged =
+        notesVersionRef.current !== notesVersionAtStart ||
+        trashVersionRef.current !== trashVersionAtStart;
+      if (versionsChanged || !restoredNote?._id) {
+        toast.success('Note restored successfully.');
+        await reconcileLists();
+        return;
+      }
       notesVersionRef.current += 1;
       trashVersionRef.current += 1;
       setTrashedNotes((prev) => prev.filter((n) => n._id !== id));
-      if (restoredNote?._id) {
-        setNotes((prev) =>
-          prev.some((n) => n._id === id)
-            ? prev.map((n) => (n._id === id ? restoredNote : n))
-            : [restoredNote, ...prev]
-        );
-      }
+      setNotes((prev) =>
+        prev.some((n) => n._id === id)
+          ? prev.map((n) => (n._id === id ? restoredNote : n))
+          : [restoredNote, ...prev]
+      );
       toast.success('Note restored successfully.');
-    } catch {
-      toast.error('Failed to restore note');
+    } catch (error) {
+      const status = error.response?.status;
+      if (status === 409 || status === 404) {
+        await reconcileLists();
+        toast.error('This note is no longer in Trash.');
+      } else {
+        toast.error('Failed to restore note');
+      }
     }
   };
 
@@ -617,18 +680,31 @@ const Dashboard = () => {
     if (!ensureSession(session)) return;
 
     const nextPinned = !note.isPinned;
+    const notesVersionAtStart = notesVersionRef.current;
     setPinningId(note._id);
     try {
       const res = await api.patch(`/notes/${encodeURIComponent(note._id)}/pin`, {
         isPinned: nextPinned,
       });
+      if (!ensureSession(session)) return;
+      if (notesVersionRef.current !== notesVersionAtStart || !res.data?._id) {
+        toast.updated(nextPinned ? 'Note pinned to top.' : 'Note unpinned.');
+        await reconcileLists();
+        return;
+      }
       notesVersionRef.current += 1;
       setNotes((prev) =>
         prev.map((n) => (n._id === note._id ? { ...n, ...res.data } : n))
       );
       toast.updated(nextPinned ? 'Note pinned to top.' : 'Note unpinned.');
-    } catch {
-      toast.error(nextPinned ? 'Failed to pin note' : 'Failed to unpin note');
+    } catch (error) {
+      const status = error.response?.status;
+      if (status === 409 || status === 404) {
+        await reconcileLists();
+        toast.error('This note is no longer available.');
+      } else {
+        toast.error(nextPinned ? 'Failed to pin note' : 'Failed to unpin note');
+      }
     } finally {
       setPinningId(null);
     }
@@ -636,7 +712,11 @@ const Dashboard = () => {
 
   const addTag = () => {
     const result = mergeTags(tags, tagInput);
-    if (result.error) toast.error(result.error);
+    if (result.error) {
+      setEditorError(result.error);
+    } else {
+      setEditorError('');
+    }
     if (result.tags.length !== tags.length) setTags(result.tags);
     setTagInput('');
   };
@@ -738,12 +818,14 @@ const Dashboard = () => {
         const hasValidContent = contentIsString && !isNoteContentEmpty(item.content);
         const isLegacyEmpty =
           item?.content == null || (contentIsString && isNoteContentEmpty(item.content));
-        if (hasTitle && (hasValidContent || isLegacyEmpty)) {
-          const importTags = Array.isArray(item?.tags)
-            ? item.tags
-                .filter((tag) => typeof tag === 'string' && tag.trim())
-                .slice(0, MAX_TAGS)
-            : [];
+        const rawImportTags = Array.isArray(item?.tags)
+          ? item.tags.filter((tag) => typeof tag === 'string' && tag.trim())
+          : [];
+        const hasInvalidTag = rawImportTags.some(
+          (tag) => tag.trim().length > MAX_TAG_LENGTH
+        );
+        const importTags = rawImportTags.slice(0, MAX_TAGS).map((tag) => tag.trim());
+        if (hasTitle && (hasValidContent || isLegacyEmpty) && !hasInvalidTag) {
           await api.post('/notes', {
             title: item.title.trim(),
             content: hasValidContent ? item.content : '<p>No content</p>',
@@ -1202,7 +1284,28 @@ const Dashboard = () => {
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-6xl w-full mx-auto">
           <section>
-            {visibleNotes.length === 0 ? (
+            {isTrashView && trashError ? (
+              <div
+                role="alert"
+                className="bg-card rounded-xl border border-line px-6 py-16 text-center"
+              >
+                <div className="w-11 h-11 mx-auto rounded-full bg-danger-soft text-danger flex items-center justify-center mb-3">
+                  <AlertCircle className="w-5 h-5" />
+                </div>
+                <p className="text-sm font-medium text-ink">Couldn&apos;t load Trash</p>
+                <p className="text-sm text-muted mt-1">
+                  Check your connection and try again. Your trashed notes are still safe.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => fetchTrash()}
+                  className="mt-4 inline-flex items-center gap-1.5 h-9 px-4 text-sm font-medium bg-ink text-canvas hover:opacity-90 rounded-lg transition cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  Retry
+                </button>
+              </div>
+            ) : visibleNotes.length === 0 ? (
               <div className="bg-card rounded-xl border border-dashed border-line px-6 py-16 text-center">
                 <div
                   className={`w-11 h-11 mx-auto rounded-full bg-panel flex items-center justify-center mb-3 ${
@@ -1360,7 +1463,7 @@ const Dashboard = () => {
                               </button>
                               <button
                                 type="button"
-                                onClick={() => handlePermanentDelete(note._id)}
+                                onClick={() => handlePermanentDelete(note)}
                                 className={`${cardActionClass} text-muted hover:text-danger hover:bg-danger-soft ${listButtonClass}`}
                                 aria-label="Delete note permanently"
                               >
@@ -1577,6 +1680,17 @@ const Dashboard = () => {
                   />
                 </div>
               </div>
+
+              {editorError && (
+                <div
+                  role="alert"
+                  aria-live="assertive"
+                  className="mx-5 sm:mx-6 mb-3 flex items-start gap-2 rounded-lg border border-danger/25 bg-danger-soft px-3.5 py-2.5 text-sm font-medium text-danger"
+                >
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{editorError}</span>
+                </div>
+              )}
 
               <div className="px-5 sm:px-6 py-4 border-t border-line flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-panel/60">
                 <div className="flex flex-wrap items-center gap-2 text-[11px] font-medium text-muted">
