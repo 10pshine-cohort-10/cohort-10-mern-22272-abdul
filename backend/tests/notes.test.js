@@ -272,6 +272,7 @@ describe('Notes API Tests', () => {
     expect(res).to.have.status(200);
     expect(res.body).to.have.property('message').eql('Note moved to trash');
     expect(res.body.note).to.have.property('deletedAt').that.is.a('string');
+    expect(res.body.note).to.have.property('stateVersion').that.is.a('number');
 
     const activeRes = await chai
       .request(app)
@@ -318,10 +319,18 @@ describe('Notes API Tests', () => {
   });
 
   it('should restore a trashed note', async () => {
+    const trashBefore = await chai
+      .request(app)
+      .get('/api/notes/trash')
+      .set('Authorization', `Bearer ${token}`);
+    const trashedNote = trashBefore.body.find((n) => n._id === organizedNoteId);
+    expect(trashedNote).to.exist;
+
     const res = await chai
       .request(app)
       .patch(`/api/notes/${organizedNoteId}/restore`)
-      .set('Authorization', `Bearer ${token}`);
+      .set('Authorization', `Bearer ${token}`)
+      .send({ deletedAt: trashedNote.deletedAt });
     expect(res).to.have.status(200);
     expect(res.body).to.have.property('deletedAt').eql(null);
 
@@ -423,6 +432,7 @@ describe('Notes API Tests', () => {
     expect(res).to.have.status(200);
     expect(res.body).to.have.property('message').eql('Note moved to trash');
     expect(res.body.note).to.have.property('deletedAt').that.is.a('string');
+    expect(res.body.note).to.have.property('stateVersion').that.is.a('number');
 
     const duplicateRes = await chai
       .request(app)
@@ -451,7 +461,8 @@ describe('Notes API Tests', () => {
     await chai
       .request(app)
       .patch(`/api/notes/${targetId}/restore`)
-      .set('Authorization', `Bearer ${token}`);
+      .set('Authorization', `Bearer ${token}`)
+      .send({ deletedAt: firstDeletedAt });
 
     await new Promise((resolve) => setTimeout(resolve, 5));
 
@@ -481,5 +492,64 @@ describe('Notes API Tests', () => {
       .set('Authorization', `Bearer ${token}`)
       .send({ deletedAt: secondTrash.body.note.deletedAt });
     expect(confirmedDelete).to.have.status(200);
+  });
+
+  it('should bind restore to the confirmed trash entry', async () => {
+    const createRes = await chai
+      .request(app)
+      .post('/api/notes')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ title: 'Stale Restore Entry', content: 'Stale restore content' });
+    expect(createRes).to.have.status(201);
+    const targetId = createRes.body._id;
+
+    const firstTrash = await chai
+      .request(app)
+      .patch(`/api/notes/${targetId}/trash`)
+      .set('Authorization', `Bearer ${token}`);
+    expect(firstTrash).to.have.status(200);
+    const firstDeletedAt = firstTrash.body.note.deletedAt;
+
+    const firstRestore = await chai
+      .request(app)
+      .patch(`/api/notes/${targetId}/restore`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ deletedAt: firstDeletedAt });
+    expect(firstRestore).to.have.status(200);
+
+    await new Promise((resolve) => setTimeout(resolve, 5));
+
+    const secondTrash = await chai
+      .request(app)
+      .patch(`/api/notes/${targetId}/trash`)
+      .set('Authorization', `Bearer ${token}`);
+    expect(secondTrash).to.have.status(200);
+    expect(secondTrash.body.note.deletedAt).to.not.eql(firstDeletedAt);
+
+    const missingTimestamp = await chai
+      .request(app)
+      .patch(`/api/notes/${targetId}/restore`)
+      .set('Authorization', `Bearer ${token}`);
+    expect(missingTimestamp).to.have.status(400);
+
+    const staleRestore = await chai
+      .request(app)
+      .patch(`/api/notes/${targetId}/restore`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ deletedAt: firstDeletedAt });
+    expect(staleRestore).to.have.status(409);
+
+    const stillInTrash = await chai
+      .request(app)
+      .get('/api/notes/trash')
+      .set('Authorization', `Bearer ${token}`);
+    expect(stillInTrash.body.map((n) => n._id)).to.include(targetId);
+
+    const confirmedRestore = await chai
+      .request(app)
+      .patch(`/api/notes/${targetId}/restore`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ deletedAt: secondTrash.body.note.deletedAt });
+    expect(confirmedRestore).to.have.status(200);
   });
 });

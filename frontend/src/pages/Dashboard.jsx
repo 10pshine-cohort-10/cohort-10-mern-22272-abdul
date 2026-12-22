@@ -233,10 +233,33 @@ const Dashboard = () => {
   const notesVersionRef = useRef(0);
   const trashVersionRef = useRef(0);
   const trashRequestRef = useRef(0);
+  const noteVersionsRef = useRef(new Map());
   const editorDialogRef = useFocusTrap(isEditorOpen);
 
   const navigate = useNavigate();
   const toast = useToast();
+
+  const getNoteVersion = (note) =>
+    typeof note?.stateVersion === 'number' ? note.stateVersion : 0;
+
+  const isStaleNote = (note) => {
+    const known = noteVersionsRef.current.get(note?._id);
+    return known !== undefined && getNoteVersion(note) < known;
+  };
+
+  const recordNoteVersion = (note) => {
+    if (!note?._id) return;
+    const known = noteVersionsRef.current.get(note._id);
+    const incoming = getNoteVersion(note);
+    if (known === undefined || incoming > known) {
+      noteVersionsRef.current.set(note._id, incoming);
+    }
+  };
+
+  const recordNoteVersions = (list) => {
+    if (!Array.isArray(list)) return;
+    list.forEach(recordNoteVersion);
+  };
 
   const fetchNotes = async () => {
     if (!ensureSession(session)) return;
@@ -245,6 +268,7 @@ const Dashboard = () => {
       const res = await api.get('/notes');
       if (!ensureSession(session)) return;
       if (notesVersionRef.current === versionAtStart) {
+        recordNoteVersions(res.data);
         setNotes(res.data);
       } else {
         await fetchNotes();
@@ -270,6 +294,7 @@ const Dashboard = () => {
       if (!ensureSession(session)) return;
       if (requestId !== trashRequestRef.current) return;
       if (trashVersionRef.current === versionAtStart) {
+        recordNoteVersions(res.data);
         setTrashedNotes(res.data);
         setTrashError(false);
       } else {
@@ -341,6 +366,8 @@ const Dashboard = () => {
 
     socket.on('note:created', (newNote) => {
       if (!ensureSession(session)) return;
+      if (isStaleNote(newNote)) return;
+      recordNoteVersion(newNote);
       notesVersionRef.current += 1;
       setNotes((prev) =>
         prev.some((n) => n._id === newNote._id) ? prev : [newNote, ...prev]
@@ -349,6 +376,8 @@ const Dashboard = () => {
 
     socket.on('note:updated', (updatedNote) => {
       if (!ensureSession(session)) return;
+      if (isStaleNote(updatedNote)) return;
+      recordNoteVersion(updatedNote);
       notesVersionRef.current += 1;
       setNotes((prev) =>
         prev.some((n) => n._id === updatedNote._id)
@@ -362,6 +391,8 @@ const Dashboard = () => {
 
     socket.on('note:trashed', (trashedNote) => {
       if (!ensureSession(session)) return;
+      if (isStaleNote(trashedNote)) return;
+      recordNoteVersion(trashedNote);
       notesVersionRef.current += 1;
       trashVersionRef.current += 1;
       setNotes((prev) => prev.filter((n) => n._id !== trashedNote._id));
@@ -375,6 +406,8 @@ const Dashboard = () => {
 
     socket.on('note:restored', (restoredNote) => {
       if (!ensureSession(session)) return;
+      if (isStaleNote(restoredNote)) return;
+      recordNoteVersion(restoredNote);
       notesVersionRef.current += 1;
       trashVersionRef.current += 1;
       setTrashedNotes((prev) => prev.filter((n) => n._id !== restoredNote._id));
@@ -389,6 +422,7 @@ const Dashboard = () => {
       if (!ensureSession(session)) return;
       notesVersionRef.current += 1;
       trashVersionRef.current += 1;
+      noteVersionsRef.current.set(deletedId, Infinity);
       setNotes((prev) => prev.filter((n) => n._id !== deletedId));
       setTrashedNotes((prev) => prev.filter((n) => n._id !== deletedId));
       resetAfterNoteRemoved(deletedId);
@@ -587,11 +621,13 @@ const Dashboard = () => {
         });
         if (!ensureSession(session)) return;
         if (versionsChanged()) {
+          noteVersionsRef.current.set(id, Infinity);
           toast.deleted('Your note has been deleted permanently.');
           await reconcileLists();
         } else {
           notesVersionRef.current += 1;
           trashVersionRef.current += 1;
+          noteVersionsRef.current.set(id, Infinity);
           setNotes((prev) => prev.filter((n) => n._id !== id));
           setTrashedNotes((prev) => prev.filter((n) => n._id !== id));
           toast.deleted('Your note has been deleted permanently.');
@@ -601,10 +637,11 @@ const Dashboard = () => {
         if (!ensureSession(session)) return;
         const trashedNote = res.data?.note;
         if (editId === id) closeEditor();
-        if (versionsChanged() || !trashedNote?._id) {
+        if (versionsChanged() || !trashedNote?._id || isStaleNote(trashedNote)) {
           toast.deleted('Note moved to Trash. You can restore it later.');
           await reconcileLists();
         } else {
+          recordNoteVersion(trashedNote);
           notesVersionRef.current += 1;
           trashVersionRef.current += 1;
           setNotes((prev) => prev.filter((n) => n._id !== id));
@@ -640,8 +677,9 @@ const Dashboard = () => {
     }
   };
 
-  const handleRestore = async (id) => {
-    if (!/^[0-9a-fA-F]{24}$/.test(id)) {
+  const handleRestore = async (note) => {
+    const id = note?._id;
+    if (!/^[0-9a-fA-F]{24}$/.test(id || '')) {
       toast.error('Invalid Note ID');
       return;
     }
@@ -650,17 +688,20 @@ const Dashboard = () => {
     const notesVersionAtStart = notesVersionRef.current;
     const trashVersionAtStart = trashVersionRef.current;
     try {
-      const res = await api.patch(`/notes/${encodeURIComponent(id)}/restore`);
+      const res = await api.patch(`/notes/${encodeURIComponent(id)}/restore`, {
+        deletedAt: note.deletedAt,
+      });
       if (!ensureSession(session)) return;
       const restoredNote = res.data;
       const versionsChanged =
         notesVersionRef.current !== notesVersionAtStart ||
         trashVersionRef.current !== trashVersionAtStart;
-      if (versionsChanged || !restoredNote?._id) {
+      if (versionsChanged || !restoredNote?._id || isStaleNote(restoredNote)) {
         toast.success('Note restored successfully.');
         await reconcileLists();
         return;
       }
+      recordNoteVersion(restoredNote);
       notesVersionRef.current += 1;
       trashVersionRef.current += 1;
       setTrashedNotes((prev) => prev.filter((n) => n._id !== id));
@@ -693,11 +734,16 @@ const Dashboard = () => {
         isPinned: nextPinned,
       });
       if (!ensureSession(session)) return;
-      if (notesVersionRef.current !== notesVersionAtStart || !res.data?._id) {
+      if (
+        notesVersionRef.current !== notesVersionAtStart ||
+        !res.data?._id ||
+        isStaleNote(res.data)
+      ) {
         toast.updated(nextPinned ? 'Note pinned to top.' : 'Note unpinned.');
         await reconcileLists();
         return;
       }
+      recordNoteVersion(res.data);
       notesVersionRef.current += 1;
       setNotes((prev) =>
         prev.map((n) => (n._id === note._id ? { ...n, ...res.data } : n))
@@ -1461,7 +1507,7 @@ const Dashboard = () => {
                             <>
                               <button
                                 type="button"
-                                onClick={() => handleRestore(note._id)}
+                                onClick={() => handleRestore(note)}
                                 className={`${cardActionClass} note-edit-btn bg-accent-soft text-accent hover:opacity-80 ${listButtonClass}`}
                               >
                                 <RotateCcw className="w-3.5 h-3.5" />

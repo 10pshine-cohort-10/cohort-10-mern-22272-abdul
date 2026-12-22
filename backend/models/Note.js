@@ -40,6 +40,10 @@ const noteSchema = new mongoose.Schema(
       default: null,
       index: true,
     },
+    stateVersion: {
+      type: Number,
+      default: 0,
+    },
   },
   { timestamps: true }
 );

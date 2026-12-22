@@ -83,6 +83,14 @@ const stateConflict = (message) => {
   return error;
 };
 
+const parseTrashTimestamp = (deletedAt) => {
+  if (!deletedAt) return { error: 'Trash timestamp is required' };
+  if (typeof deletedAt !== 'string') return { error: 'Invalid trash timestamp' };
+  const date = new Date(deletedAt);
+  if (Number.isNaN(date.getTime())) return { error: 'Invalid trash timestamp' };
+  return { date };
+};
+
 const getNotes = async (req, res, next) => {
   try {
     const notes = await Note.find({ user: req.user.id, deletedAt: null }).sort({
@@ -200,7 +208,7 @@ const updateNote = async (req, res, next) => {
 
     const updatedNote = await Note.findOneAndUpdate(
       { _id: req.params.id, user: req.user.id, deletedAt: null },
-      updates,
+      { ...updates, $inc: { stateVersion: 1 } },
       { returnDocument: 'after', runValidators: true }
     );
 
@@ -232,7 +240,7 @@ const togglePin = async (req, res, next) => {
 
     const updatedNote = await Note.findOneAndUpdate(
       { _id: req.params.id, user: req.user.id, deletedAt: null },
-      { isPinned: req.body.isPinned },
+      { isPinned: req.body.isPinned, $inc: { stateVersion: 1 } },
       { returnDocument: 'after', runValidators: true }
     );
 
@@ -259,7 +267,7 @@ const deleteNote = async (req, res, next) => {
 
     const trashedNote = await Note.findOneAndUpdate(
       { _id: req.params.id, user: req.user.id, deletedAt: null },
-      { deletedAt: new Date() },
+      { deletedAt: new Date(), $inc: { stateVersion: 1 } },
       { returnDocument: 'after' }
     );
 
@@ -285,9 +293,17 @@ const restoreNote = async (req, res, next) => {
       throw new Error('Note is not in trash');
     }
 
+    const { date: expectedDeletedAt, error: timestampError } = parseTrashTimestamp(
+      (req.body || {}).deletedAt
+    );
+    if (timestampError) {
+      res.status(400);
+      throw new Error(timestampError);
+    }
+
     const restoredNote = await Note.findOneAndUpdate(
-      { _id: req.params.id, user: req.user.id, deletedAt: { $ne: null } },
-      { deletedAt: null },
+      { _id: req.params.id, user: req.user.id, deletedAt: expectedDeletedAt },
+      { deletedAt: null, $inc: { stateVersion: 1 } },
       { returnDocument: 'after' }
     );
 
@@ -313,20 +329,12 @@ const permanentDeleteNote = async (req, res, next) => {
       throw new Error('Note must be in trash before permanent deletion');
     }
 
-    const { deletedAt } = req.body || {};
-    if (!deletedAt) {
+    const { date: expectedDeletedAt, error: timestampError } = parseTrashTimestamp(
+      (req.body || {}).deletedAt
+    );
+    if (timestampError) {
       res.status(400);
-      throw new Error('Trash timestamp is required');
-    }
-    if (typeof deletedAt !== 'string') {
-      res.status(400);
-      throw new Error('Invalid trash timestamp');
-    }
-
-    const expectedDeletedAt = new Date(deletedAt);
-    if (Number.isNaN(expectedDeletedAt.getTime())) {
-      res.status(400);
-      throw new Error('Invalid trash timestamp');
+      throw new Error(timestampError);
     }
 
     const result = await Note.deleteOne({
