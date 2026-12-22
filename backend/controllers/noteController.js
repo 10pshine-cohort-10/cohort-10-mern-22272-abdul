@@ -318,6 +318,10 @@ const permanentDeleteNote = async (req, res, next) => {
       res.status(400);
       throw new Error('Trash timestamp is required');
     }
+    if (typeof deletedAt !== 'string') {
+      res.status(400);
+      throw new Error('Invalid trash timestamp');
+    }
 
     const expectedDeletedAt = new Date(deletedAt);
     if (Number.isNaN(expectedDeletedAt.getTime())) {

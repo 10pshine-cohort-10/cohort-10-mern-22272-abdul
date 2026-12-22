@@ -232,6 +232,7 @@ const Dashboard = () => {
   const searchInputRef = useRef(null);
   const notesVersionRef = useRef(0);
   const trashVersionRef = useRef(0);
+  const trashRequestRef = useRef(0);
   const editorDialogRef = useFocusTrap(isEditorOpen);
 
   const navigate = useNavigate();
@@ -261,10 +262,13 @@ const Dashboard = () => {
 
   const fetchTrash = async () => {
     if (!ensureSession(session)) return;
+    trashRequestRef.current += 1;
+    const requestId = trashRequestRef.current;
     const versionAtStart = trashVersionRef.current;
     try {
       const res = await api.get('/notes/trash');
       if (!ensureSession(session)) return;
+      if (requestId !== trashRequestRef.current) return;
       if (trashVersionRef.current === versionAtStart) {
         setTrashedNotes(res.data);
         setTrashError(false);
@@ -272,6 +276,7 @@ const Dashboard = () => {
         await fetchTrash();
       }
     } catch (error) {
+      if (requestId !== trashRequestRef.current) return;
       if (error.response?.status === 401 || error.response?.status === 403) {
         localStorage.removeItem('token');
         navigate('/login');
@@ -438,6 +443,7 @@ const Dashboard = () => {
   };
 
   const closeEditor = () => {
+    if (isSubmitting) return;
     setIsEditorOpen(false);
     setEditorError('');
     if (editId) {
@@ -454,7 +460,7 @@ const Dashboard = () => {
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isEditorOpen, editId]);
+  }, [isEditorOpen, editId, isSubmitting]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -1545,8 +1551,9 @@ const Dashboard = () => {
               <button
                 type="button"
                 onClick={closeEditor}
+                disabled={isSubmitting}
                 aria-label="Close editor"
-                className="inline-flex items-center justify-center w-8 h-8 text-muted hover:text-ink hover:bg-panel rounded-lg transition cursor-pointer shrink-0"
+                className="inline-flex items-center justify-center w-8 h-8 text-muted hover:text-ink hover:bg-panel rounded-lg transition cursor-pointer disabled:opacity-60 shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1710,7 +1717,8 @@ const Dashboard = () => {
                   <button
                     type="button"
                     onClick={closeEditor}
-                    className="inline-flex items-center justify-center h-10 px-4 text-sm font-medium text-ink bg-card border border-line hover:bg-canvas rounded-lg transition cursor-pointer"
+                    disabled={isSubmitting}
+                    className="inline-flex items-center justify-center h-10 px-4 text-sm font-medium text-ink bg-card border border-line hover:bg-canvas rounded-lg transition cursor-pointer disabled:opacity-60"
                   >
                     Cancel
                   </button>

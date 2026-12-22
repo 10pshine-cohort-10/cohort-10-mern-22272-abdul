@@ -354,6 +354,14 @@ describe('Notes API Tests', () => {
       .set('Authorization', `Bearer ${token}`);
     expect(trashRes).to.have.status(200);
 
+    const invalidTypeRes = await chai
+      .request(app)
+      .delete(`/api/notes/${organizedNoteId}/permanent`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ deletedAt: { toString: null } });
+    expect(invalidTypeRes).to.have.status(400);
+    expect(invalidTypeRes.body).to.have.property('message').eql('Invalid trash timestamp');
+
     const unconfirmedRes = await chai
       .request(app)
       .delete(`/api/notes/${organizedNoteId}/permanent`)

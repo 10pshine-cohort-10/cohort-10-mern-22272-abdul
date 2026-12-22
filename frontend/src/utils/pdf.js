@@ -126,43 +126,78 @@ const pushListItems = (listNode, depth, blocks, options = {}) => {
 
 const parseContainer = (container, blocks, options = {}) => {
   const quoted = Boolean(options.quote);
+  let inlineRuns = [];
+
+  const flushInline = () => {
+    if (!inlineRuns.length) return;
+    if (hasText(inlineRuns)) {
+      blocks.push({ type: quoted ? 'quote' : 'paragraph', runs: inlineRuns });
+    }
+    inlineRuns = [];
+  };
+
   Array.from(container.childNodes).forEach((node) => {
     if (node.nodeType === 3) {
-      const text = node.textContent.trim();
-      if (!text) return;
-      if (quoted) {
-        blocks.push({ type: 'quote', runs: [createRun(text, { italic: true })] });
-      } else {
-        blocks.push({ type: 'paragraph', runs: [createRun(text, {})] });
-      }
+      const text = node.textContent.replace(/\s+/g, ' ');
+      if (!text.trim()) return;
+      inlineRuns.push(createRun(text, { italic: quoted }));
       return;
     }
     if (node.nodeType !== 1) return;
     const tag = node.tagName.toLowerCase();
     if (tag === 'ul' || tag === 'ol') {
+      flushInline();
       pushListItems(node, 0, blocks, { quote: quoted });
       return;
     }
     if (tag === 'blockquote') {
+      flushInline();
       parseContainer(node, blocks, { quote: true });
       return;
     }
     if (quoted && ['div', 'section', 'article'].includes(tag)) {
+      flushInline();
       parseContainer(node, blocks, { quote: true });
       return;
     }
     const isHeading = /^h[1-6]$/.test(tag);
-    const runs = [];
-    collectRuns(node, { bold: isHeading, italic: quoted }, runs);
-    if (!hasText(runs)) return;
-    if (quoted) {
-      blocks.push({ type: 'quote', runs });
-    } else if (isHeading) {
-      blocks.push({ type: 'heading', level: Number(tag[1]), runs });
-    } else {
-      blocks.push({ type: 'paragraph', runs });
+    if (tag === 'p' || isHeading) {
+      flushInline();
+      const runs = [];
+      collectRuns(node, { bold: isHeading, italic: quoted }, runs);
+      if (!hasText(runs)) return;
+      if (quoted) {
+        blocks.push({ type: 'quote', runs });
+      } else if (isHeading) {
+        blocks.push({ type: 'heading', level: Number(tag[1]), runs });
+      } else {
+        blocks.push({ type: 'paragraph', runs });
+      }
+      return;
     }
+    if (!quoted && ['div', 'section', 'article'].includes(tag)) {
+      flushInline();
+      const runs = [];
+      collectRuns(node, {}, runs);
+      if (hasText(runs)) blocks.push({ type: 'paragraph', runs });
+      return;
+    }
+    if (tag === 'br') {
+      inlineRuns.push({ ...createRun('', { italic: quoted }), lineBreak: true });
+      return;
+    }
+    collectRuns(
+      node,
+      {
+        bold: tag === 'strong' || tag === 'b',
+        italic: quoted || tag === 'em' || tag === 'i',
+        underline: tag === 'u' || tag === 'a',
+        strike: tag === 's' || tag === 'strike' || tag === 'del',
+      },
+      inlineRuns
+    );
   });
+  flushInline();
 };
 
 const parseBlocks = (content) => {

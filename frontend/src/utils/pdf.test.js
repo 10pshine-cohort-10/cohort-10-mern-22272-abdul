@@ -178,4 +178,17 @@ describe('PDF export', () => {
       mockDoc.text.mock.calls.some(([value]) => value === 'QuotedNumber')
     ).toBe(true);
   });
+
+  test('keeps adjacent inline quote content in one formatted block', async () => {
+    await exportNotePdf({
+      title: 'Inline quote',
+      content: '<blockquote>Keep <strong>bold</strong> together</blockquote>',
+    });
+
+    expect(mockDoc.rect.mock.calls.length).toBe(1);
+    expect(mockDoc.setFont).toHaveBeenCalledWith('NotoSansSC', 'bolditalic');
+    expect(
+      mockDoc.text.mock.calls.some(([value]) => value === 'bold')
+    ).toBe(true);
+  });
 });
