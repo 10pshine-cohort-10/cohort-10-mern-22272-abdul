@@ -177,9 +177,7 @@ const parseContainer = (container, blocks, options = {}) => {
     }
     if (!quoted && ['div', 'section', 'article'].includes(tag)) {
       flushInline();
-      const runs = [];
-      collectRuns(node, {}, runs);
-      if (hasText(runs)) blocks.push({ type: 'paragraph', runs });
+      parseContainer(node, blocks, { quote: false });
       return;
     }
     if (tag === 'br') {

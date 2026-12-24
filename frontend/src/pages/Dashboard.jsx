@@ -76,6 +76,7 @@ const Dashboard = () => {
   const fileInputRef = useRef(null);
   const searchInputRef = useRef(null);
   const notesVersionRef = useRef(0);
+  const notesRequestRef = useRef(0);
   const trashVersionRef = useRef(0);
   const trashRequestRef = useRef(0);
   const noteVersionsRef = useRef(new Map());
@@ -107,10 +108,13 @@ const Dashboard = () => {
 
   const fetchNotes = async () => {
     if (!ensureSession(session)) return;
+    notesRequestRef.current += 1;
+    const requestId = notesRequestRef.current;
     const versionAtStart = notesVersionRef.current;
     try {
       const res = await api.get('/notes');
       if (!ensureSession(session)) return;
+      if (requestId !== notesRequestRef.current) return;
       if (notesVersionRef.current === versionAtStart) {
         recordNoteVersions(res.data);
         setNotes(res.data);
@@ -118,6 +122,7 @@ const Dashboard = () => {
         await fetchNotes();
       }
     } catch (error) {
+      if (requestId !== notesRequestRef.current) return;
       if (error.response?.status === 401 || error.response?.status === 403) {
         localStorage.removeItem('token');
         navigate('/login');

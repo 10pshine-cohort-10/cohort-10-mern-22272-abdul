@@ -233,7 +233,7 @@ const togglePin = async (req, res, next) => {
       throw new Error('Cannot pin a note in trash');
     }
 
-    if (typeof req.body.isPinned !== 'boolean') {
+    if (typeof req.body?.isPinned !== 'boolean') {
       res.status(400);
       throw new Error('isPinned must be a boolean');
     }
