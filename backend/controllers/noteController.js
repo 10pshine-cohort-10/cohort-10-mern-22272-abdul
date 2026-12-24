@@ -1,8 +1,11 @@
 import Note from '../models/Note.js';
 import logger from '../config/logger.js';
 
+const htmlPattern = /^<(p|h[1-6]|ul|ol|blockquote)\b[^>]*>[\s\S]*$/i;
+
 const isContentEmpty = (content) => {
   if (typeof content !== 'string' || !content.trim()) return true;
+  if (!htmlPattern.test(content)) return false;
 
   let stripped = '';
   let inTag = false;
@@ -16,7 +19,9 @@ const isContentEmpty = (content) => {
   const normalized = stripped
     .replace(/&nbsp;/gi, ' ')
     .replace(/&#160;/gi, ' ')
-    .replace(/&#xa0;/gi, ' ');
+    .replace(/&#xa0;/gi, ' ')
+    .replace(/&#32;/gi, ' ')
+    .replace(/&#x20;/gi, ' ');
 
   return normalized.trim().length === 0;
 };
@@ -56,6 +61,7 @@ const createNote = async (req, res, next) => {
     });
 
     logger.info(`Note created by user: ${req.user.email}`);
+    req.app.get('io')?.to(req.user.id).emit('note:created', note);
     res.status(201).json(note);
   } catch (error) {
     next(error);
@@ -104,6 +110,7 @@ const updateNote = async (req, res, next) => {
       throw new Error('Note not found');
     }
 
+    req.app.get('io')?.to(req.user.id).emit('note:updated', updatedNote);
     res.status(200).json(updatedNote);
   } catch (error) {
     next(error);
@@ -126,6 +133,7 @@ const deleteNote = async (req, res, next) => {
 
     await note.deleteOne();
     logger.info(`Note deleted by user: ${req.user.email}`);
+    req.app.get('io')?.to(req.user.id).emit('note:deleted', req.params.id);
     res.status(200).json({ message: 'Note removed' });
   } catch (error) {
     next(error);
