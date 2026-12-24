@@ -1,202 +1,47 @@
 import { useState, useEffect, useRef } from 'react';
-import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
-import ReactQuill from 'react-quill-new';
 import 'react-quill-new/dist/quill.snow.css';
-import DOMPurify from 'dompurify';
 import { io } from 'socket.io-client';
 import {
-  NotebookPen,
-  User,
-  LogOut,
   Search,
-  Upload,
-  Pencil,
   Trash2,
-  Download,
   Plus,
-  Save,
   X,
   LayoutGrid,
   List,
-  Clock,
   Menu,
   FileText,
-  FileDown,
-  FileJson,
   ArrowUpDown,
   Check,
   ChevronDown,
-  Pin,
-  PinOff,
   RotateCcw,
-  Tag,
-  Palette,
   AlertCircle,
 } from 'lucide-react';
 import api from '../services/api';
 import { exportNotePdf, exportNotesPdf } from '../utils/pdf';
+import {
+  htmlPattern,
+  sortOptions,
+  MAX_TAGS,
+  MAX_TAG_LENGTH,
+  getColorOption,
+  mergeTags,
+  isNoteContentEmpty,
+  formatNoteContent,
+  escapeHtml,
+  getPlainText,
+  readStoredUser,
+  isSameSession,
+  ensureSession,
+  readDraft,
+} from '../utils/noteHelpers';
+import Sidebar from '../components/Sidebar';
+import NoteCard from '../components/NoteCard';
+import NoteEditorModal from '../components/NoteEditorModal';
 import ProfileModal from '../components/ProfileModal';
 import ConfirmModal from '../components/ConfirmModal';
 import ThemeToggle from '../components/ThemeToggle';
 import { useToast } from '../components/Toast';
-import useFocusTrap from '../hooks/useFocusTrap';
-
-const htmlPattern = /^<(p|h[1-6]|ul|ol|blockquote)\b[^>]*>[\s\S]*$/i;
-
-const sortOptions = [
-  { value: 'newest', label: 'Newest first' },
-  { value: 'oldest', label: 'Oldest first' },
-];
-
-const MAX_TAGS = 10;
-const MAX_TAG_LENGTH = 30;
-
-const colorLabelOptions = [
-  { value: 'none', label: 'No color', swatch: 'bg-line' },
-  { value: 'rose', label: 'Rose', swatch: 'bg-rose-400' },
-  { value: 'amber', label: 'Amber', swatch: 'bg-amber-400' },
-  { value: 'emerald', label: 'Emerald', swatch: 'bg-emerald-400' },
-  { value: 'sky', label: 'Sky', swatch: 'bg-sky-400' },
-  { value: 'violet', label: 'Violet', swatch: 'bg-violet-400' },
-];
-
-const getColorOption = (value) =>
-  colorLabelOptions.find((option) => option.value === value) || colorLabelOptions[0];
-
-const mergeTags = (existing, rawValue) => {
-  const next = [...existing];
-  let error = '';
-  rawValue
-    .split(',')
-    .map((part) => part.trim())
-    .filter(Boolean)
-    .forEach((part) => {
-      if (error) return;
-      if (next.some((tag) => tag.toLowerCase() === part.toLowerCase())) return;
-      if (part.length > MAX_TAG_LENGTH) {
-        error = `Tags must be ${MAX_TAG_LENGTH} characters or fewer`;
-        return;
-      }
-      if (next.length >= MAX_TAGS) {
-        error = `A note can have at most ${MAX_TAGS} tags`;
-        return;
-      }
-      next.push(part);
-    });
-  return { tags: next, error };
-};
-
-const editorModules = {
-  toolbar: [
-    [{ header: [1, 2, 3, false] }],
-    ['bold', 'italic', 'underline'],
-    ['link'],
-    [{ list: 'ordered' }, { list: 'bullet' }],
-    ['clean'],
-  ],
-};
-
-const isNoteContentEmpty = (value) => {
-  if (typeof value !== 'string' || !value.trim()) return true;
-  if (!htmlPattern.test(value)) return false;
-
-  let stripped = '';
-  let inTag = false;
-  for (let i = 0; i < value.length; i += 1) {
-    const ch = value[i];
-    if (ch === '<') inTag = true;
-    else if (ch === '>') inTag = false;
-    else if (!inTag) stripped += ch;
-  }
-
-  const normalized = stripped
-    .replace(/&nbsp;/gi, ' ')
-    .replace(/&#160;/gi, ' ')
-    .replace(/&#xa0;/gi, ' ')
-    .replace(/&#32;/gi, ' ')
-    .replace(/&#x20;/gi, ' ');
-
-  return normalized.trim().length === 0;
-};
-
-const formatNoteContent = (content) => {
-  if (!content) return 'No content';
-  if (htmlPattern.test(content)) {
-    return DOMPurify.sanitize(content).replace(/&nbsp;|&#160;|\u00a0/gi, ' ');
-  }
-  const escaped = content
-    .replace(/\u00a0/g, ' ')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
-  return escaped.replace(/\n/g, '<br />');
-};
-
-const formatTimestamp = (dateValue) => {
-  if (!dateValue) return '';
-  const date = new Date(dateValue);
-  if (Number.isNaN(date.getTime())) return '';
-  const datePart = date.toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  });
-  const timePart = date.toLocaleTimeString('en-US', {
-    hour: 'numeric',
-    minute: '2-digit',
-  });
-  return `${datePart} · ${timePart}`;
-};
-
-const escapeHtml = (value) => {
-  if (typeof value !== 'string') return '';
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
-};
-
-const readStoredUser = () => {
-  try {
-    return JSON.parse(localStorage.getItem('user') || 'null');
-  } catch {
-    return null;
-  }
-};
-
-const isSameSession = (session) => {
-  const storedUser = readStoredUser();
-  return (
-    localStorage.getItem('token') === session.token &&
-    (storedUser?.id || null) === session.userId
-  );
-};
-
-const ensureSession = (session) => {
-  if (isSameSession(session)) return true;
-  window.location.reload();
-  return false;
-};
-
-const readDraft = (key) => {
-  try {
-    const saved = JSON.parse(localStorage.getItem(key) || 'null');
-    const savedColor = colorLabelOptions.some((option) => option.value === saved?.colorLabel)
-      ? saved.colorLabel
-      : 'none';
-    return {
-      title: saved?.title || '',
-      content: saved?.content || '',
-      tags: Array.isArray(saved?.tags)
-        ? saved.tags.filter((tag) => typeof tag === 'string' && tag.trim()).slice(0, MAX_TAGS)
-        : [],
-      colorLabel: savedColor,
-    };
-  } catch {
-    return { title: '', content: '', tags: [], colorLabel: 'none' };
-  }
-};
 
 const Dashboard = () => {
   const [user] = useState(() => readStoredUser());
@@ -234,7 +79,6 @@ const Dashboard = () => {
   const trashVersionRef = useRef(0);
   const trashRequestRef = useRef(0);
   const noteVersionsRef = useRef(new Map());
-  const editorDialogRef = useFocusTrap(isEditorOpen);
 
   const navigate = useNavigate();
   const toast = useToast();
@@ -365,8 +209,7 @@ const Dashboard = () => {
     });
 
     socket.on('note:created', (newNote) => {
-      if (!ensureSession(session)) return;
-      if (isStaleNote(newNote)) return;
+      if (!ensureSession(session) || isStaleNote(newNote)) return;
       recordNoteVersion(newNote);
       notesVersionRef.current += 1;
       setNotes((prev) =>
@@ -375,8 +218,7 @@ const Dashboard = () => {
     });
 
     socket.on('note:updated', (updatedNote) => {
-      if (!ensureSession(session)) return;
-      if (isStaleNote(updatedNote)) return;
+      if (!ensureSession(session) || isStaleNote(updatedNote)) return;
       recordNoteVersion(updatedNote);
       notesVersionRef.current += 1;
       setNotes((prev) =>
@@ -390,8 +232,7 @@ const Dashboard = () => {
     });
 
     socket.on('note:trashed', (trashedNote) => {
-      if (!ensureSession(session)) return;
-      if (isStaleNote(trashedNote)) return;
+      if (!ensureSession(session) || isStaleNote(trashedNote)) return;
       recordNoteVersion(trashedNote);
       notesVersionRef.current += 1;
       trashVersionRef.current += 1;
@@ -405,8 +246,7 @@ const Dashboard = () => {
     });
 
     socket.on('note:restored', (restoredNote) => {
-      if (!ensureSession(session)) return;
-      if (isStaleNote(restoredNote)) return;
+      if (!ensureSession(session) || isStaleNote(restoredNote)) return;
       recordNoteVersion(restoredNote);
       notesVersionRef.current += 1;
       trashVersionRef.current += 1;
@@ -568,13 +408,7 @@ const Dashboard = () => {
     if (editableContent && !htmlPattern.test(editableContent)) {
       editableContent = editableContent
         .split('\n')
-        .map((line) => {
-          const escaped = line
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;');
-          return `<p>${escaped}</p>`;
-        })
+        .map((line) => `<p>${escapeHtml(line)}</p>`)
         .join('');
     }
     setContent(editableContent);
@@ -604,8 +438,7 @@ const Dashboard = () => {
   const confirmDelete = async () => {
     const target = deleteTarget;
     setDeleteTarget(null);
-    if (!target) return;
-    if (!ensureSession(session)) return;
+    if (!target || !ensureSession(session)) return;
 
     const { id, permanent, deletedAt } = target;
     const notesVersionAtStart = notesVersionRef.current;
@@ -620,14 +453,13 @@ const Dashboard = () => {
           data: { deletedAt },
         });
         if (!ensureSession(session)) return;
+        noteVersionsRef.current.set(id, Infinity);
         if (versionsChanged()) {
-          noteVersionsRef.current.set(id, Infinity);
           toast.deleted('Your note has been deleted permanently.');
           await reconcileLists();
         } else {
           notesVersionRef.current += 1;
           trashVersionRef.current += 1;
-          noteVersionsRef.current.set(id, Infinity);
           setNotes((prev) => prev.filter((n) => n._id !== id));
           setTrashedNotes((prev) => prev.filter((n) => n._id !== id));
           toast.deleted('Your note has been deleted permanently.');
@@ -764,11 +596,7 @@ const Dashboard = () => {
 
   const addTag = () => {
     const result = mergeTags(tags, tagInput);
-    if (result.error) {
-      setEditorError(result.error);
-    } else {
-      setEditorError('');
-    }
+    setEditorError(result.error || '');
     if (result.tags.length !== tags.length) setTags(result.tags);
     setTagInput('');
   };
@@ -913,25 +741,6 @@ const Dashboard = () => {
     }
   };
 
-  const getPlainText = (html) => {
-    if (typeof html !== 'string') return '';
-    if (!htmlPattern.test(html)) return html;
-    const withSpaces = html
-      .replace(/<br\s*\/?>/gi, ' ')
-      .replace(/<\/(p|div|li|h[1-6]|blockquote)>/gi, ' ');
-    let text = '';
-    let inTag = false;
-    for (let i = 0; i < withSpaces.length; i += 1) {
-      const ch = withSpaces[i];
-      if (ch === '<') inTag = true;
-      else if (ch === '>') inTag = false;
-      else if (!inTag) text += ch;
-    }
-    const decoder = document.createElement('textarea');
-    decoder.innerHTML = text;
-    return decoder.value.replace(/\u00a0/g, ' ');
-  };
-
   const plainEditorText = getPlainText(content).trim();
   const wordCount = plainEditorText ? plainEditorText.split(/\s+/).length : 0;
   const charCount = plainEditorText.length;
@@ -994,188 +803,26 @@ const Dashboard = () => {
         : 'Try a different keyword or clear the search.';
   }
 
-  const userInitial = (user?.name || 'U').trim().charAt(0).toUpperCase();
-
-  const sidebarItemClass =
-    'w-full flex items-center gap-2.5 px-3 h-9 text-sm text-muted hover:bg-card hover:text-ink rounded-lg transition cursor-pointer';
-
-  const cardActionClass =
-    'inline-flex items-center justify-center gap-1.5 h-8 px-2.5 text-xs font-medium rounded-full transition cursor-pointer';
-
   return (
     <div className="min-h-screen bg-canvas flex transition-colors">
-      {sidebarOpen && (
-        <div
-          className="no-print fixed inset-0 z-30 bg-black/40 lg:hidden"
-          onClick={() => setSidebarOpen(false)}
-        />
-      )}
-
-      <aside
-        className={`no-print fixed lg:sticky top-0 left-0 z-40 h-screen w-60 shrink-0 bg-panel border-r border-line flex flex-col justify-between p-4 transition-transform duration-200 ${
-          sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
-        }`}
-      >
-        <div className="space-y-5">
-          <div className="flex items-center justify-between px-1">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-ink text-canvas flex items-center justify-center shrink-0">
-                <NotebookPen className="w-4 h-4" />
-              </div>
-              <span className="text-[15px] font-semibold text-ink tracking-tight">
-                Notes
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setSidebarOpen(false)}
-              aria-label="Close sidebar"
-              className="lg:hidden p-1 text-muted hover:text-ink cursor-pointer"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
-
-          <button
-            type="button"
-            onClick={openCreateEditor}
-            className="w-full inline-flex items-center justify-center gap-2 h-10 px-4 text-sm font-medium bg-ink text-canvas hover:opacity-90 rounded-lg transition cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            New Note
-          </button>
-
-          <nav className="space-y-1">
-            <p className="px-2 text-[11px] font-semibold text-muted uppercase tracking-wider mb-2">
-              Workspace
-            </p>
-            <button
-              type="button"
-              onClick={() => switchView('notes')}
-              aria-current={!isTrashView ? 'page' : undefined}
-              className={`w-full flex items-center justify-between px-3 h-9 rounded-lg border text-sm font-medium transition cursor-pointer ${
-                !isTrashView
-                  ? 'bg-card border-line text-ink'
-                  : 'border-transparent text-muted hover:bg-card hover:text-ink'
-              }`}
-            >
-              <span className="inline-flex items-center gap-2.5">
-                <FileText className={`w-4 h-4 ${!isTrashView ? 'text-accent' : ''}`} />
-                All Notes
-              </span>
-              <span className="text-[11px] px-1.5 py-0.5 rounded-md bg-panel text-muted">
-                {notes.length}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => switchView('trash')}
-              aria-current={isTrashView ? 'page' : undefined}
-              className={`w-full flex items-center justify-between px-3 h-9 rounded-lg border text-sm font-medium transition cursor-pointer ${
-                isTrashView
-                  ? 'bg-card border-line text-ink'
-                  : 'border-transparent text-muted hover:bg-card hover:text-ink'
-              }`}
-            >
-              <span className="inline-flex items-center gap-2.5">
-                <Trash2 className={`w-4 h-4 ${isTrashView ? 'text-danger' : ''}`} />
-                Trash
-              </span>
-              <span className="text-[11px] px-1.5 py-0.5 rounded-md bg-panel text-muted">
-                {trashedNotes.length}
-              </span>
-            </button>
-          </nav>
-
-          <div className="space-y-0.5">
-            <p className="px-2 text-[11px] font-semibold text-muted uppercase tracking-wider mb-2">
-              Data
-            </p>
-            <button type="button" onClick={handleExportPDF} className={sidebarItemClass}>
-              <FileDown className="w-4 h-4" />
-              Export PDF
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                handleExportWord();
-                setSidebarOpen(false);
-              }}
-              className={sidebarItemClass}
-            >
-              <Download className="w-4 h-4" />
-              Export Word (.doc)
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                handleExport();
-                setSidebarOpen(false);
-              }}
-              className={sidebarItemClass}
-            >
-              <FileJson className="w-4 h-4" />
-              Backup JSON
-            </button>
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className={sidebarItemClass}
-            >
-              <Upload className="w-4 h-4" />
-              Import JSON
-            </button>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".json"
-              onChange={handleImport}
-              hidden
-            />
-          </div>
-        </div>
-
-        <div className="pt-4 border-t border-line space-y-3">
-          <div className="flex items-center gap-3 px-1">
-            <div className="w-9 h-9 rounded-full bg-card border border-line text-ink text-sm font-semibold flex items-center justify-center shrink-0">
-              {userInitial}
-            </div>
-            <div className="min-w-0">
-              <p className="text-sm font-medium text-ink leading-snug break-words">
-                {user?.name || 'User'}
-              </p>
-              <p
-                title={user?.email || ''}
-                className="text-[11px] text-muted leading-snug truncate"
-              >
-                {user?.email || ''}
-              </p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setShowProfile(true);
-                setSidebarOpen(false);
-              }}
-              className="inline-flex items-center justify-center gap-1.5 h-9 px-2.5 text-xs font-medium text-ink bg-card border border-line hover:bg-canvas rounded-lg transition cursor-pointer"
-            >
-              <User className="w-3.5 h-3.5" />
-              Profile
-            </button>
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="inline-flex items-center justify-center gap-1.5 h-9 px-2.5 text-xs font-medium text-danger bg-danger-soft hover:opacity-85 rounded-lg transition cursor-pointer"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              Logout
-            </button>
-          </div>
-        </div>
-      </aside>
+      <Sidebar
+        user={user}
+        notesCount={notes.length}
+        trashCount={trashedNotes.length}
+        isTrashView={isTrashView}
+        sidebarOpen={sidebarOpen}
+        onCloseSidebar={() => setSidebarOpen(false)}
+        onNewNote={openCreateEditor}
+        onSwitchView={switchView}
+        onExportPDF={handleExportPDF}
+        onExportWord={handleExportWord}
+        onExportJSON={handleExport}
+        onImportClick={() => fileInputRef.current?.click()}
+        fileInputRef={fileInputRef}
+        onImport={handleImport}
+        onOpenProfile={() => setShowProfile(true)}
+        onLogout={handleLogout}
+      />
 
       <div className="flex-1 min-w-0 flex flex-col">
         <header className="no-print sticky top-0 z-20 bg-canvas/90 backdrop-blur border-b border-line">
@@ -1236,69 +883,69 @@ const Dashboard = () => {
 
               <div className="flex items-center justify-end gap-2">
                 {!isTrashView && (
-                <div
-                  className="relative"
-                  onKeyDown={(e) => {
-                    if (e.key === 'Escape') setSortOpen(false);
-                  }}
-                >
-                  <button
-                    type="button"
-                    onClick={() => setSortOpen((prev) => !prev)}
-                    aria-label="Sort notes"
-                    aria-haspopup="menu"
-                    aria-expanded={sortOpen}
-                    className={`inline-flex items-center gap-1.5 h-9 pl-2.5 pr-2 text-sm font-medium border border-line rounded-lg transition cursor-pointer ${
-                      sortOpen ? 'bg-panel text-ink' : 'bg-card text-ink hover:bg-panel'
-                    }`}
+                  <div
+                    className="relative"
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape') setSortOpen(false);
+                    }}
                   >
-                    <ArrowUpDown className="w-3.5 h-3.5 text-muted" />
-                    <span>{sortOrder === 'newest' ? 'Newest' : 'Oldest'}</span>
-                    <ChevronDown
-                      className={`w-3.5 h-3.5 text-muted transition-transform ${
-                        sortOpen ? 'rotate-180' : ''
+                    <button
+                      type="button"
+                      onClick={() => setSortOpen((prev) => !prev)}
+                      aria-label="Sort notes"
+                      aria-haspopup="menu"
+                      aria-expanded={sortOpen}
+                      className={`inline-flex items-center gap-1.5 h-9 pl-2.5 pr-2 text-sm font-medium border border-line rounded-lg transition cursor-pointer ${
+                        sortOpen ? 'bg-panel text-ink' : 'bg-card text-ink hover:bg-panel'
                       }`}
-                    />
-                  </button>
-
-                  {sortOpen && (
-                    <>
-                      <div
-                        className="fixed inset-0 z-10"
-                        onClick={() => setSortOpen(false)}
+                    >
+                      <ArrowUpDown className="w-3.5 h-3.5 text-muted" />
+                      <span>{sortOrder === 'newest' ? 'Newest' : 'Oldest'}</span>
+                      <ChevronDown
+                        className={`w-3.5 h-3.5 text-muted transition-transform ${
+                          sortOpen ? 'rotate-180' : ''
+                        }`}
                       />
-                      <div
-                        role="menu"
-                        aria-label="Sort notes"
-                        className="absolute right-0 top-full mt-1.5 z-20 w-40 p-1 bg-card border border-line rounded-lg shadow-lg"
-                      >
-                        {sortOptions.map((option) => {
-                          const active = sortOrder === option.value;
-                          return (
-                            <button
-                              key={option.value}
-                              type="button"
-                              role="menuitemradio"
-                              aria-checked={active}
-                              onClick={() => {
-                                setSortOrder(option.value);
-                                setSortOpen(false);
-                              }}
-                              className={`w-full flex items-center justify-between h-8 px-2.5 text-sm rounded-md transition cursor-pointer ${
-                                active
-                                  ? 'bg-panel text-ink font-medium'
-                                  : 'text-muted hover:bg-panel hover:text-ink'
-                              }`}
-                            >
-                              {option.label}
-                              {active && <Check className="w-3.5 h-3.5 text-accent" />}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </>
-                  )}
-                </div>
+                    </button>
+
+                    {sortOpen && (
+                      <>
+                        <div
+                          className="fixed inset-0 z-10"
+                          onClick={() => setSortOpen(false)}
+                        />
+                        <div
+                          role="menu"
+                          aria-label="Sort notes"
+                          className="absolute right-0 top-full mt-1.5 z-20 w-40 p-1 bg-card border border-line rounded-lg shadow-lg"
+                        >
+                          {sortOptions.map((option) => {
+                            const active = sortOrder === option.value;
+                            return (
+                              <button
+                                key={option.value}
+                                type="button"
+                                role="menuitemradio"
+                                aria-checked={active}
+                                onClick={() => {
+                                  setSortOrder(option.value);
+                                  setSortOpen(false);
+                                }}
+                                className={`w-full flex items-center justify-between h-8 px-2.5 text-sm rounded-md transition cursor-pointer ${
+                                  active
+                                    ? 'bg-panel text-ink font-medium'
+                                    : 'text-muted hover:bg-panel hover:text-ink'
+                                }`}
+                              >
+                                {option.label}
+                                {active && <Check className="w-3.5 h-3.5 text-accent" />}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </>
+                    )}
+                  </div>
                 )}
 
                 <div className="inline-flex h-9 rounded-lg border border-line bg-card overflow-hidden">
@@ -1387,402 +1034,50 @@ const Dashboard = () => {
                     : 'flex flex-col gap-3'
                 }
               >
-                {visibleNotes.map((note) => {
-                  const plainText = getPlainText(note.content || '').trim();
-                  const noteWordCount = plainText ? plainText.split(/\s+/).length : 0;
-                  const listButtonClass = viewMode === 'list' ? 'sm:w-full sm:justify-start' : '';
-                  const noteTags = Array.isArray(note.tags) ? note.tags : [];
-                  const noteColor = getColorOption(note.colorLabel).value;
-                  return (
-                    <article
-                      key={note._id}
-                      data-color={noteColor}
-                      className={`note-card group bg-card rounded-[22px] border border-line ${
-                        viewMode === 'list'
-                          ? 'flex flex-col sm:flex-row gap-4 sm:gap-6 p-5 sm:p-6'
-                          : 'flex flex-col p-5 sm:p-6'
-                      }`}
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-start gap-3.5">
-                          <div className="note-icon w-11 h-11 rounded-2xl flex items-center justify-center shrink-0">
-                            {isTrashView ? (
-                              <Trash2 className="w-5 h-5" strokeWidth={1.9} />
-                            ) : (
-                              <NotebookPen className="w-5 h-5" strokeWidth={1.9} />
-                            )}
-                          </div>
-                          <div className="min-w-0 flex-1 pt-0.5">
-                            <div className="flex items-start justify-between gap-2">
-                              <h3
-                                title={note.title}
-                                className="text-[17px] font-semibold text-ink leading-snug tracking-[-0.01em] break-words min-w-0 flex-1"
-                              >
-                                {note.title}
-                              </h3>
-                              {!isTrashView && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleTogglePin(note)}
-                                  disabled={pinningId === note._id}
-                                  aria-label={note.isPinned ? 'Unpin note' : 'Pin note'}
-                                  title={note.isPinned ? 'Unpin note' : 'Pin note'}
-                                  className={`note-pin-btn no-print inline-flex items-center justify-center w-8 h-8 rounded-lg border transition cursor-pointer shrink-0 disabled:opacity-50 ${
-                                    note.isPinned
-                                      ? 'is-pinned bg-accent-soft border-line text-accent'
-                                      : 'bg-card border-line text-muted hover:text-ink hover:bg-panel'
-                                  }`}
-                                >
-                                  {note.isPinned ? (
-                                    <PinOff className="w-3.5 h-3.5" />
-                                  ) : (
-                                    <Pin className="w-3.5 h-3.5" />
-                                  )}
-                                </button>
-                              )}
-                            </div>
-                            {(isTrashView ? note.deletedAt : note.updatedAt || note.createdAt) && (
-                              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1.5">
-                                <p className="inline-flex items-center gap-1.5 text-xs text-muted">
-                                  {isTrashView ? (
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  ) : (
-                                    <Clock className="w-3.5 h-3.5" />
-                                  )}
-                                  {isTrashView
-                                    ? `Deleted ${formatTimestamp(note.deletedAt)}`
-                                    : formatTimestamp(note.updatedAt || note.createdAt)}
-                                </p>
-                                {note.isPinned && !isTrashView && (
-                                  <span className="note-pinned-badge inline-flex items-center gap-1 h-5 px-1.5 rounded-full bg-accent-soft text-accent text-[10px] font-semibold uppercase tracking-wide">
-                                    <Pin className="w-2.5 h-2.5" />
-                                    Pinned
-                                  </span>
-                                )}
-                              </div>
-                            )}
-                          </div>
-                        </div>
-
-                        {noteTags.length > 0 && (
-                          <div className="flex flex-wrap items-center gap-1.5 mt-3">
-                            {noteTags.map((tag) => (
-                              <span
-                                key={tag}
-                                className="inline-flex items-center gap-1 h-6 px-2 rounded-full bg-panel border border-line text-[11px] font-medium text-muted"
-                              >
-                                <Tag className="w-3 h-3" />
-                                {tag}
-                              </span>
-                            ))}
-                          </div>
-                        )}
-
-                        <div
-                          className="note-content text-sm leading-7 break-words mt-4"
-                          dangerouslySetInnerHTML={{
-                            __html: formatNoteContent(note.content),
-                          }}
-                        />
-                      </div>
-
-                      <div
-                        className={`note-card-footer no-print flex items-center gap-2 ${
-                          viewMode === 'list'
-                            ? 'shrink-0 justify-end pt-4 border-t border-line sm:justify-start sm:pt-0 sm:border-t-0 sm:border-l sm:pl-5 sm:flex-col sm:items-stretch sm:w-32'
-                            : 'mt-5 pt-4 border-t border-line/80 justify-between'
-                        }`}
-                      >
-                        {viewMode === 'grid' && (
-                          <span className="note-word-count inline-flex items-center h-7 px-2.5 rounded-full bg-canvas border border-line text-[11px] font-medium text-muted">
-                            {noteWordCount} {noteWordCount === 1 ? 'word' : 'words'}
-                          </span>
-                        )}
-                        <div
-                          className={`flex items-center gap-1 ${
-                            viewMode === 'list' ? 'sm:flex-col sm:items-stretch' : ''
-                          }`}
-                        >
-                          {isTrashView ? (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => handleRestore(note)}
-                                className={`${cardActionClass} note-edit-btn bg-accent-soft text-accent hover:opacity-80 ${listButtonClass}`}
-                              >
-                                <RotateCcw className="w-3.5 h-3.5" />
-                                Restore
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handlePermanentDelete(note)}
-                                className={`${cardActionClass} text-muted hover:text-danger hover:bg-danger-soft ${listButtonClass}`}
-                                aria-label="Delete note permanently"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                                Delete
-                              </button>
-                            </>
-                          ) : (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => handleEditClick(note)}
-                                className={`${cardActionClass} note-edit-btn bg-accent-soft text-accent hover:opacity-80 ${listButtonClass}`}
-                              >
-                                <Pencil className="w-3.5 h-3.5" />
-                                Edit
-                              </button>
-
-                              <button
-                                type="button"
-                                onClick={() => handleExportSinglePDF(note)}
-                                className={`${cardActionClass} text-muted hover:text-ink hover:bg-canvas ${listButtonClass}`}
-                              >
-                                <FileDown className="w-3.5 h-3.5" />
-                                PDF
-                              </button>
-
-                              <button
-                                type="button"
-                                onClick={() => handleDelete(note._id)}
-                                className={`${cardActionClass} text-muted hover:text-danger hover:bg-danger-soft ${listButtonClass}`}
-                                aria-label="Move note to trash"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                                Trash
-                              </button>
-                            </>
-                          )}
-                        </div>
-                      </div>
-                    </article>
-                  );
-                })}
+                {visibleNotes.map((note) => (
+                  <NoteCard
+                    key={note._id}
+                    note={note}
+                    viewMode={viewMode}
+                    isTrashView={isTrashView}
+                    isPinning={pinningId === note._id}
+                    onTogglePin={handleTogglePin}
+                    onEdit={handleEditClick}
+                    onExportPDF={handleExportSinglePDF}
+                    onDelete={handleDelete}
+                    onRestore={handleRestore}
+                    onPermanentDelete={handlePermanentDelete}
+                  />
+                ))}
               </div>
             )}
           </section>
         </main>
       </div>
 
-      {isEditorOpen &&
-        createPortal(
-          <div
-            className="no-print fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-start sm:items-center justify-center p-0 sm:p-4 overflow-y-auto"
-            onClick={closeEditor}
-          >
-          <div
-            ref={editorDialogRef}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="editor-title"
-            tabIndex={-1}
-            className="w-full sm:max-w-2xl min-h-screen sm:min-h-0 sm:my-6 sm:max-h-[90vh] bg-card sm:rounded-2xl border border-line shadow-2xl flex flex-col overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between gap-3 px-5 sm:px-6 py-4 border-b border-line">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-accent-soft border border-line/70 text-accent flex items-center justify-center shrink-0">
-                  {editId ? <Pencil className="w-4 h-4" /> : <NotebookPen className="w-4 h-4" />}
-                </div>
-                <div className="min-w-0">
-                  <h2 id="editor-title" className="text-base font-semibold text-ink tracking-tight">
-                    {editId ? 'Edit note' : 'New note'}
-                  </h2>
-                  <p className="text-[11px] font-medium uppercase tracking-wider text-muted mt-0.5">
-                    {editId ? 'Update your note' : 'Capture a new thought'}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={closeEditor}
-                disabled={isSubmitting}
-                aria-label="Close editor"
-                className="inline-flex items-center justify-center w-8 h-8 text-muted hover:text-ink hover:bg-panel rounded-lg transition cursor-pointer disabled:opacity-60 shrink-0"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleSubmit} className="flex-1 min-h-0 flex flex-col">
-              <div className="px-5 sm:px-6 pt-5 pb-5 space-y-5 flex-1 overflow-y-auto">
-                <div>
-                  <label
-                    htmlFor="note-title"
-                    className="block text-[11px] font-semibold uppercase tracking-wider text-muted mb-2"
-                  >
-                    Title
-                  </label>
-                  <input
-                    id="note-title"
-                    type="text"
-                    placeholder="Give your note a title..."
-                    value={title}
-                    onChange={(e) => setTitle(e.target.value)}
-                    required
-                    data-autofocus
-                    className="w-full bg-transparent border-0 border-b border-line pb-2.5 text-xl sm:text-2xl font-semibold tracking-tight text-ink placeholder:text-muted/45 focus:outline-none focus:border-accent transition"
-                  />
-                </div>
-
-                <div>
-                  <div className="flex items-center justify-between gap-2 mb-2">
-                    <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted">
-                      <Palette className="w-3.5 h-3.5" />
-                      Color label
-                    </p>
-                    <span className="text-[11px] font-medium text-muted">
-                      {getColorOption(colorLabel).label}
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    {colorLabelOptions.map((option) => {
-                      const active = colorLabel === option.value;
-                      return (
-                        <button
-                          key={option.value}
-                          type="button"
-                          onClick={() => setColorLabel(option.value)}
-                          aria-label={`${option.label} color label`}
-                          aria-pressed={active}
-                          title={option.label}
-                          className={`inline-flex items-center justify-center w-8 h-8 rounded-full border transition cursor-pointer ${
-                            active
-                              ? 'border-accent ring-2 ring-accent/30 ring-offset-2 ring-offset-card'
-                              : 'border-line hover:border-line-hover'
-                          }`}
-                        >
-                          <span
-                            className={`w-4 h-4 rounded-full ${option.swatch} ${
-                              option.value === 'none' ? 'border border-line' : ''
-                            }`}
-                          />
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div>
-                  <div className="flex items-center justify-between gap-2 mb-2">
-                    <label
-                      htmlFor="note-tags"
-                      className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted"
-                    >
-                      <Tag className="w-3.5 h-3.5" />
-                      Tags
-                    </label>
-                    <span className="text-[11px] font-medium text-muted">
-                      {tags.length}/{MAX_TAGS}
-                    </span>
-                  </div>
-                  {tags.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5 mb-2">
-                      {tags.map((tag) => (
-                        <span
-                          key={tag}
-                          className="inline-flex items-center gap-1 h-7 pl-2.5 pr-1 rounded-full bg-panel border border-line text-xs font-medium text-ink"
-                        >
-                          {tag}
-                          <button
-                            type="button"
-                            onClick={() => setTags((prev) => prev.filter((t) => t !== tag))}
-                            aria-label={`Remove tag ${tag}`}
-                            className="inline-flex items-center justify-center w-5 h-5 rounded-full text-muted hover:text-ink hover:bg-card transition cursor-pointer"
-                          >
-                            <X className="w-3 h-3" />
-                          </button>
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                  <div className="flex items-center gap-2">
-                    <input
-                      id="note-tags"
-                      type="text"
-                      value={tagInput}
-                      onChange={(e) => setTagInput(e.target.value)}
-                      onKeyDown={handleTagKeyDown}
-                      placeholder="Add a tag and press Enter..."
-                      className="flex-1 h-9 px-3 text-sm bg-card border border-line rounded-lg text-ink placeholder:text-muted/70 focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/15 transition"
-                    />
-                    <button
-                      type="button"
-                      onClick={addTag}
-                      disabled={!tagInput.trim()}
-                      className="inline-flex items-center justify-center gap-1 h-9 px-3 text-sm font-medium text-ink bg-card border border-line hover:bg-panel rounded-lg transition cursor-pointer disabled:opacity-50"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      Add
-                    </button>
-                  </div>
-                </div>
-
-                <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-muted mb-2">
-                    Content
-                  </p>
-                  <ReactQuill
-                    theme="snow"
-                    value={content}
-                    onChange={setContent}
-                    modules={editorModules}
-                    placeholder="Write your note here..."
-                    className="quill-editor"
-                  />
-                </div>
-              </div>
-
-              {editorError && (
-                <div
-                  role="alert"
-                  aria-live="assertive"
-                  className="mx-5 sm:mx-6 mb-3 flex items-start gap-2 rounded-lg border border-danger/25 bg-danger-soft px-3.5 py-2.5 text-sm font-medium text-danger"
-                >
-                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                  <span>{editorError}</span>
-                </div>
-              )}
-
-              <div className="px-5 sm:px-6 py-4 border-t border-line flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-panel/60">
-                <div className="flex flex-wrap items-center gap-2 text-[11px] font-medium text-muted">
-                  {hasDraft && (
-                    <span className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full bg-card border border-line text-ink">
-                      <span className="w-1.5 h-1.5 rounded-full bg-accent" />
-                      Draft saved
-                    </span>
-                  )}
-                  <span className="inline-flex items-center h-7 px-2.5 rounded-full bg-card border border-line">
-                    {wordCount} {wordCount === 1 ? 'word' : 'words'} · {charCount}{' '}
-                    {charCount === 1 ? 'char' : 'chars'}
-                  </span>
-                </div>
-
-                <div className="flex items-center justify-end gap-2">
-                  <button
-                    type="button"
-                    onClick={closeEditor}
-                    disabled={isSubmitting}
-                    className="inline-flex items-center justify-center h-10 px-4 text-sm font-medium text-ink bg-card border border-line hover:bg-canvas rounded-lg transition cursor-pointer disabled:opacity-60"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={isSubmitting}
-                    className="inline-flex items-center justify-center gap-1.5 h-10 px-5 text-sm font-medium bg-ink text-canvas hover:opacity-90 rounded-lg transition cursor-pointer disabled:opacity-60"
-                  >
-                    {editId ? <Save className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
-                    {isSubmitting ? 'Saving...' : editId ? 'Update note' : 'Save note'}
-                  </button>
-                </div>
-              </div>
-            </form>
-          </div>
-        </div>,
-        document.body
-      )}
+      <NoteEditorModal
+        isOpen={isEditorOpen}
+        editId={editId}
+        title={title}
+        content={content}
+        tags={tags}
+        tagInput={tagInput}
+        colorLabel={colorLabel}
+        editorError={editorError}
+        isSubmitting={isSubmitting}
+        hasDraft={hasDraft}
+        wordCount={wordCount}
+        charCount={charCount}
+        onTitleChange={setTitle}
+        onContentChange={setContent}
+        onColorChange={setColorLabel}
+        onTagInputChange={setTagInput}
+        onTagKeyDown={handleTagKeyDown}
+        onAddTag={addTag}
+        onRemoveTag={(tag) => setTags((prev) => prev.filter((t) => t !== tag))}
+        onSubmit={handleSubmit}
+        onClose={closeEditor}
+      />
 
       {showProfile && (
         <ProfileModal

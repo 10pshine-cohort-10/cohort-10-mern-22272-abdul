@@ -36,7 +36,7 @@ const Login = () => {
           JSON.stringify({ message: 'Login successful! Welcome back.', type: 'success' })
         );
       } catch {
-        // The welcome toast is optional; authentication already succeeded.
+        void 0;
       }
       navigate('/dashboard');
       window.location.reload();
