@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import ReactQuill from 'react-quill-new';
 import 'react-quill-new/dist/quill.snow.css';
 import DOMPurify from 'dompurify';
+import { io } from 'socket.io-client';
 import {
   NotebookPen,
   User,
@@ -83,12 +84,48 @@ const Dashboard = () => {
   };
 
   useEffect(() => {
-    if (!localStorage.getItem('token')) {
+    const token = localStorage.getItem('token');
+    if (!token) {
       navigate('/login');
-    } else {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      fetchNotes().catch(console.error);
+      return undefined;
     }
+
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    fetchNotes().catch(console.error);
+
+    const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+    const socketUrl = apiUrl.replace(/\/api\/?$/, '');
+    const socket = io(socketUrl, {
+      auth: { token },
+    });
+
+    socket.on('note:created', (newNote) => {
+      setNotes((prev) =>
+        prev.some((n) => n._id === newNote._id) ? prev : [newNote, ...prev]
+      );
+    });
+
+    socket.on('note:updated', (updatedNote) => {
+      setNotes((prev) =>
+        prev.map((n) => (n._id === updatedNote._id ? updatedNote : n))
+      );
+    });
+
+    socket.on('note:deleted', (deletedId) => {
+      setNotes((prev) => prev.filter((n) => n._id !== deletedId));
+      setEditId((current) => {
+        if (current === deletedId) {
+          setTitle('');
+          setContent('');
+          return null;
+        }
+        return current;
+      });
+    });
+
+    return () => {
+      socket.disconnect();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [navigate]);
 
