@@ -1,76 +1,627 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  color-scheme: light;
+  --bg: #faf8f4;
+  --panel: #f2eee7;
+  --card: #ffffff;
+  --line: #e7e1d8;
+  --line-hover: #d7c5b3;
+  --ink: #241f1a;
+  --body: #4a4239;
+  --muted: #7d746a;
+  --accent: #9c5a2e;
+  --accent-soft: #f3e7dc;
+  --danger: #b42318;
+  --danger-soft: #fbeae8;
+}
+
+.dark {
+  color-scheme: dark;
+  --bg: #171411;
+  --panel: #1b1714;
+  --card: #201c18;
+  --line: #332c25;
+  --line-hover: #4a3c30;
+  --ink: #f4efe9;
+  --body: #d6cec4;
+  --muted: #a79d92;
+  --accent: #d89b6a;
+  --accent-soft: #2b221b;
+  --danger: #f08a7e;
+  --danger-soft: #2a1b19;
+}
+
+@theme inline {
+  --color-canvas: var(--bg);
+  --color-panel: var(--panel);
+  --color-card: var(--card);
+  --color-line: var(--line);
+  --color-line-hover: var(--line-hover);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+}
 
 body {
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-  background-color: #f8fafc;
-  color: #0f172a;
+  background-color: var(--bg);
+  color: var(--ink);
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background-color: var(--accent-soft);
 }
 
 .quill-editor .ql-toolbar.ql-snow {
-  border: 1px solid #e2e8f0;
-  border-top-left-radius: 0.5rem;
-  border-top-right-radius: 0.5rem;
-  background-color: #f8fafc;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-top-left-radius: 0.75rem;
+  border-top-right-radius: 0.75rem;
+  background-color: var(--panel);
+}
+
+.quill-editor .ql-toolbar.ql-snow .ql-formats {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  float: none;
+  margin-right: 4px;
+  padding-right: 6px;
+  border-right: 1px solid var(--line);
+}
+
+.quill-editor .ql-toolbar.ql-snow .ql-formats:last-child {
+  margin-right: 0;
+  padding-right: 0;
+  border-right: 0;
+}
+
+.quill-editor .ql-toolbar.ql-snow button {
+  float: none;
+  width: 30px;
+  height: 30px;
+  padding: 6px;
+  border-radius: 0.5rem;
+  transition: background-color 0.15s ease;
+}
+
+.quill-editor .ql-toolbar.ql-snow button:hover {
+  background-color: var(--card);
+}
+
+.quill-editor .ql-toolbar.ql-snow button.ql-active {
+  background-color: var(--accent-soft);
+}
+
+.quill-editor .ql-toolbar.ql-snow .ql-stroke {
+  stroke: var(--muted);
+}
+
+.quill-editor .ql-toolbar.ql-snow .ql-fill {
+  fill: var(--muted);
+}
+
+.quill-editor .ql-toolbar.ql-snow button:hover .ql-stroke {
+  stroke: var(--ink);
+}
+
+.quill-editor .ql-toolbar.ql-snow button:hover .ql-fill {
+  fill: var(--ink);
+}
+
+.quill-editor .ql-toolbar.ql-snow button.ql-active .ql-stroke {
+  stroke: var(--accent);
+}
+
+.quill-editor .ql-toolbar.ql-snow button.ql-active .ql-fill {
+  fill: var(--accent);
+}
+
+.quill-editor .ql-toolbar.ql-snow .ql-picker {
+  float: none;
+  height: 30px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.quill-editor .ql-toolbar.ql-snow .ql-picker.ql-header {
+  width: 118px;
+}
+
+.quill-editor .ql-toolbar.ql-snow .ql-picker-label {
+  display: flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 26px 0 10px;
+  border: 1px solid transparent;
+  border-radius: 0.5rem;
+  color: var(--muted);
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.quill-editor .ql-toolbar.ql-snow .ql-picker-label::before {
+  line-height: 28px;
+}
+
+.quill-editor .ql-toolbar.ql-snow .ql-picker-label svg {
+  right: 8px;
+  width: 14px;
+  height: 14px;
+}
+
+.quill-editor .ql-toolbar.ql-snow .ql-picker-label:hover,
+.quill-editor .ql-toolbar.ql-snow .ql-picker.ql-expanded .ql-picker-label {
+  border-color: var(--line);
+  background-color: var(--card);
+  color: var(--ink);
+}
+
+.quill-editor .ql-toolbar.ql-snow .ql-picker-options {
+  margin-top: 8px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background-color: var(--card);
+  color: var(--ink);
+  box-shadow: 0 14px 30px -18px rgba(36, 31, 26, 0.45);
+}
+
+.quill-editor .ql-toolbar.ql-snow .ql-picker-item {
+  height: 30px;
+  padding: 5px 8px;
+  border-radius: 0.375rem;
+  color: var(--muted);
+  line-height: 20px;
+}
+
+.quill-editor .ql-toolbar.ql-snow .ql-picker.ql-header .ql-picker-item::before,
+.quill-editor .ql-toolbar.ql-snow .ql-picker.ql-header .ql-picker-item[data-value="1"]::before,
+.quill-editor .ql-toolbar.ql-snow .ql-picker.ql-header .ql-picker-item[data-value="2"]::before,
+.quill-editor .ql-toolbar.ql-snow .ql-picker.ql-header .ql-picker-item[data-value="3"]::before {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.quill-editor .ql-toolbar.ql-snow .ql-picker-item:hover {
+  background-color: var(--panel);
+  color: var(--ink);
+}
+
+.quill-editor .ql-toolbar.ql-snow .ql-picker-item.ql-selected {
+  background-color: var(--accent-soft);
+  color: var(--accent);
+}
+
+.quill-editor .ql-toolbar.ql-snow .ql-picker.ql-expanded .ql-picker-options {
+  border-color: var(--line);
 }
 
 .quill-editor .ql-container.ql-snow {
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--line);
   border-top: 0;
-  border-bottom-left-radius: 0.5rem;
-  border-bottom-right-radius: 0.5rem;
-  min-height: 140px;
+  border-bottom-left-radius: 0.75rem;
+  border-bottom-right-radius: 0.75rem;
+  min-height: 220px;
   font-size: 0.9375rem;
-  background-color: #ffffff;
+  background-color: var(--card);
+  color: var(--ink);
+  transition: border-color 0.15s ease;
+}
+
+.quill-editor:focus-within .ql-toolbar.ql-snow,
+.quill-editor:focus-within .ql-container.ql-snow {
+  border-color: var(--accent);
 }
 
 .quill-editor .ql-editor {
-  min-height: 140px;
+  min-height: 220px;
+  padding: 16px 18px;
+  line-height: 1.7;
+}
+
+.quill-editor .ql-container.ql-snow .ql-editor.ql-blank::before {
+  left: 18px;
+  right: 18px;
+  color: var(--muted);
+  font-style: normal;
+  opacity: 0.7;
+}
+
+.note-content {
+  color: var(--muted);
+  overflow-wrap: break-word;
+}
+
+.note-card .note-content {
+  color: var(--body);
+}
+
+.note-content * {
+  max-width: 100%;
+}
+
+.note-content p {
+  margin: 0 0 0.55rem;
+}
+
+.note-content p:last-child {
+  margin-bottom: 0;
 }
 
 .note-content ul {
   list-style-type: disc;
   padding-left: 1.25rem;
-  margin: 0.25rem 0;
+  margin: 0.35rem 0;
 }
 
 .note-content ol {
   list-style-type: decimal;
   padding-left: 1.25rem;
-  margin: 0.25rem 0;
+  margin: 0.35rem 0;
 }
 
 .note-content blockquote {
-  border-left: 3px solid #cbd5e1;
+  border-left: 3px solid var(--line);
   padding-left: 0.75rem;
-  color: #475569;
+  color: var(--muted);
   margin: 0.5rem 0;
+  font-style: italic;
 }
 
 .note-content h1,
 .note-content h2,
 .note-content h3 {
   font-weight: 600;
-  margin: 0.35rem 0;
+  color: var(--ink);
+  margin: 0.45rem 0 0.3rem;
 }
 
-@media print {
-  .no-print {
-    display: none !important;
-  }
+.note-content h1 {
+  font-size: 1.125rem;
+}
 
-  body {
-    background-color: #ffffff;
-  }
+.note-content h2 {
+  font-size: 1.05rem;
+}
 
-  .notes-grid {
-    display: block !important;
-  }
+.note-content h3 {
+  font-size: 1rem;
+}
 
+.note-content a {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.note-content strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.note-card {
+  position: relative;
+  background-image: radial-gradient(120% 90% at 0% 0%, rgba(156, 90, 46, 0.07), transparent 55%);
+  box-shadow: 0 1px 2px rgba(36, 31, 26, 0.04), 0 14px 30px -26px rgba(36, 31, 26, 0.35);
+  transition: border-color 0.2s ease, box-shadow 0.25s ease, transform 0.25s ease;
+}
+
+.note-card::before {
+  content: '';
+  position: absolute;
+  top: -1px;
+  left: 26px;
+  width: 42px;
+  height: 2px;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, var(--accent) 0%, transparent 100%);
+  transition: width 0.25s ease;
+}
+
+.note-card:hover {
+  border-color: var(--line-hover);
+  box-shadow: 0 22px 42px -26px rgba(36, 31, 26, 0.45);
+  transform: translateY(-3px);
+}
+
+.note-icon {
+  background: linear-gradient(145deg, var(--accent-soft) 0%, var(--card) 100%);
+  border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--line));
+  color: var(--accent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 8px 16px -12px rgba(156, 90, 46, 0.55);
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.dark .note-icon {
+  border-color: rgba(216, 155, 106, 0.26);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 8px 16px -12px rgba(0, 0, 0, 0.7);
+}
+
+.note-card:hover .note-icon {
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--line));
+  transform: rotate(-4deg) scale(1.04);
+}
+
+.dark .note-card:hover .note-icon {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 10px 18px -10px rgba(0, 0, 0, 0.8);
+}
+
+.note-card:hover::before {
+  width: 96px;
+}
+
+.dark .note-card {
+  background-image: radial-gradient(120% 90% at 0% 0%, rgba(216, 155, 106, 0.09), transparent 55%);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 16px 32px -26px rgba(0, 0, 0, 0.6);
+}
+
+.dark .note-card:hover {
+  box-shadow: 0 24px 44px -26px rgba(0, 0, 0, 0.85);
+}
+
+.note-card[data-color='rose'] {
+  --note-label: #a95557;
+  --note-surface: #fbefee;
+  --note-border: #ecd4d2;
+}
+
+.note-card[data-color='amber'] {
+  --note-label: #96651f;
+  --note-surface: #fbf4e5;
+  --note-border: #eadab8;
+}
+
+.note-card[data-color='emerald'] {
+  --note-label: #2c755b;
+  --note-surface: #ebf4ee;
+  --note-border: #c7ddcf;
+}
+
+.note-card[data-color='sky'] {
+  --note-label: #2f7196;
+  --note-surface: #ebf2f8;
+  --note-border: #c8d9e6;
+}
+
+.note-card[data-color='violet'] {
+  --note-label: #6752a0;
+  --note-surface: #f1eef8;
+  --note-border: #d6cfe8;
+}
+
+.dark .note-card[data-color='rose'] {
+  --note-label: #e5a6a6;
+  --note-surface: #2d2323;
+  --note-border: #513b3c;
+}
+
+.dark .note-card[data-color='amber'] {
+  --note-label: #ddb575;
+  --note-surface: #2c271f;
+  --note-border: #4f4533;
+}
+
+.dark .note-card[data-color='emerald'] {
+  --note-label: #7ac5a7;
+  --note-surface: #1e2a25;
+  --note-border: #344c40;
+}
+
+.dark .note-card[data-color='sky'] {
+  --note-label: #7db9dd;
+  --note-surface: #1d2730;
+  --note-border: #324659;
+}
+
+.dark .note-card[data-color='violet'] {
+  --note-label: #b3a1e6;
+  --note-surface: #272333;
+  --note-border: #423b59;
+}
+
+.note-card:not([data-color='none']) {
+  background-color: var(--note-surface);
+  background-image: none;
+  border-color: var(--note-border);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.6),
+    0 1px 2px rgba(36, 31, 26, 0.04),
+    0 20px 38px -30px color-mix(in srgb, var(--note-label) 58%, rgba(36, 31, 26, 0.42));
+}
+
+.dark .note-card:not([data-color='none']) {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    0 1px 2px rgba(0, 0, 0, 0.32),
+    0 20px 38px -28px rgba(0, 0, 0, 0.78);
+}
+
+.note-card:not([data-color='none']):hover {
+  border-color: color-mix(in srgb, var(--note-label) 48%, var(--note-border));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.65),
+    0 22px 42px -28px color-mix(in srgb, var(--note-label) 66%, rgba(36, 31, 26, 0.45));
+}
+
+.dark .note-card:not([data-color='none']):hover {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    0 24px 42px -28px rgba(0, 0, 0, 0.85);
+}
+
+.note-card:not([data-color='none']) .note-icon {
+  background: color-mix(in srgb, var(--card) 58%, var(--note-surface));
+  border-color: color-mix(in srgb, var(--note-label) 26%, var(--note-border));
+  color: var(--note-label);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.6),
+    0 8px 14px -12px color-mix(in srgb, var(--note-label) 42%, transparent);
+}
+
+.dark .note-card:not([data-color='none']) .note-icon {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 8px 14px -12px rgba(0, 0, 0, 0.7);
+}
+
+.note-card:not([data-color='none']):hover .note-icon {
+  border-color: color-mix(in srgb, var(--note-label) 48%, var(--note-border));
+}
+
+.note-card:not([data-color='none'])::before {
+  background: var(--note-label);
+  width: 46px;
+  height: 3px;
+}
+
+.note-card:not([data-color='none']):hover::before {
+  width: 88px;
+}
+
+.note-card:not([data-color='none']) .note-pin-btn {
+  background: color-mix(in srgb, var(--card) 45%, transparent);
+  border-color: color-mix(in srgb, var(--note-label) 20%, var(--note-border));
+  color: color-mix(in srgb, var(--note-label) 52%, var(--muted));
+}
+
+.note-card:not([data-color='none']) .note-pin-btn:hover {
+  background: color-mix(in srgb, var(--card) 72%, transparent);
+  border-color: color-mix(in srgb, var(--note-label) 40%, var(--note-border));
+  color: var(--note-label);
+}
+
+.note-card:not([data-color='none']) .note-pin-btn.is-pinned {
+  background: var(--note-label);
+  border-color: var(--note-label);
+  color: #ffffff;
+}
+
+.dark .note-card:not([data-color='none']) .note-pin-btn.is-pinned {
+  color: #1b1714;
+}
+
+.note-card:not([data-color='none']) .note-pinned-badge {
+  background: color-mix(in srgb, var(--note-label) 15%, var(--card));
+  color: color-mix(in srgb, var(--note-label) 82%, var(--ink));
+}
+
+.note-card:not([data-color='none']) .note-card-footer {
+  border-color: color-mix(in srgb, var(--note-label) 16%, transparent);
+}
+
+.note-card:not([data-color='none']) .note-word-count {
+  background: color-mix(in srgb, var(--card) 48%, transparent);
+  border-color: color-mix(in srgb, var(--note-label) 18%, var(--note-border));
+  color: color-mix(in srgb, var(--ink) 55%, var(--muted));
+}
+
+.dark .note-card:not([data-color='none']) .note-word-count {
+  background: rgba(0, 0, 0, 0.2);
+  color: color-mix(in srgb, var(--ink) 70%, var(--muted));
+}
+
+.note-card:not([data-color='none']) .note-edit-btn {
+  background: color-mix(in srgb, var(--note-label) 14%, var(--card));
+  border: 1px solid color-mix(in srgb, var(--note-label) 22%, transparent);
+  color: color-mix(in srgb, var(--note-label) 78%, var(--ink));
+}
+
+.note-card:not([data-color='none']) .note-edit-btn:hover {
+  background: color-mix(in srgb, var(--note-label) 22%, var(--card));
+  opacity: 1;
+}
+
+.dark .note-card:not([data-color='none']) .note-edit-btn {
+  background: color-mix(in srgb, var(--note-label) 16%, transparent);
+  border-color: color-mix(in srgb, var(--note-label) 24%, transparent);
+  color: color-mix(in srgb, var(--note-label) 55%, var(--ink));
+}
+
+.dark .note-card:not([data-color='none']) .note-edit-btn:hover {
+  background: color-mix(in srgb, var(--note-label) 24%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
   .note-card {
-    break-inside: avoid;
-    margin-bottom: 16px;
-    border: 1px solid #cbd5e1;
-    box-shadow: none !important;
+    transition: none;
   }
+
+  .note-card:hover {
+    transform: none;
+  }
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes toast-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(24px) scale(0.96);
+  }
+}
+
+@keyframes toast-progress {
+  from {
+    width: 100%;
+  }
+  to {
+    width: 0%;
+  }
+}
+
+.toast-enter {
+  animation: toast-in 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.toast-exit {
+  animation: toast-out 0.22s ease-in forwards;
+}
+
+.toast-progress-bar {
+  animation-name: toast-progress;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--line);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--muted);
 }
