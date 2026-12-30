@@ -625,3 +625,29 @@ body {
 ::-webkit-scrollbar-thumb:hover {
   background: var(--muted);
 }
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+
+  body {
+    background-color: #ffffff;
+  }
+
+  .notes-grid {
+    display: block !important;
+  }
+
+  .note-card {
+    break-inside: avoid;
+    margin-bottom: 16px;
+    border: 1px solid #cbd5e1;
+    box-shadow: none !important;
+  }
+
+  .note-content {
+    max-height: none !important;
+    overflow: visible !important;
+  }
+}
