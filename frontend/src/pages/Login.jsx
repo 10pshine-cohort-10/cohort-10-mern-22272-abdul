@@ -30,10 +30,14 @@ const Login = () => {
       localStorage.setItem('token', safeToken);
       localStorage.setItem('user', safeUser);
 
-      sessionStorage.setItem(
-        'pendingToast',
-        JSON.stringify({ message: 'Login successful! Welcome back.', type: 'success' })
-      );
+      try {
+        sessionStorage.setItem(
+          'pendingToast',
+          JSON.stringify({ message: 'Login successful! Welcome back.', type: 'success' })
+        );
+      } catch {
+        // The welcome toast is optional; authentication already succeeded.
+      }
       navigate('/dashboard');
       window.location.reload();
     } catch (error) {

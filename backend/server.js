@@ -30,19 +30,49 @@ io.use((socket, next) => {
   }
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    if (typeof decoded.exp !== 'number') {
+      return next(new Error('Authentication error: token expiry missing'));
+    }
     socket.userId = decoded.id;
+    socket.data.userId = decoded.id;
+    socket.data.tokenExpiresAt = decoded.exp * 1000;
     return next();
   } catch {
     return next(new Error('Authentication error: invalid token'));
   }
 });
 
+const MAX_TIMER_DELAY = 2147483647;
+
+const scheduleSocketExpiry = (socket) => {
+  const expiresAt = socket.data.tokenExpiresAt;
+  if (!expiresAt) return;
+
+  const remaining = expiresAt - Date.now();
+  if (remaining <= 0) {
+    socket.disconnect(true);
+    return;
+  }
+
+  socket.expiryTimer = setTimeout(() => {
+    if (!socket.connected) return;
+    if (Date.now() >= expiresAt) {
+      logger.info(`Socket session expired for user: ${socket.userId}`);
+      socket.disconnect(true);
+      return;
+    }
+    scheduleSocketExpiry(socket);
+  }, Math.min(remaining, MAX_TIMER_DELAY));
+};
+
 io.on('connection', (socket) => {
   if (socket.userId) {
     socket.join(socket.userId);
     logger.info(`Socket connected for user: ${socket.userId}`);
+    scheduleSocketExpiry(socket);
   }
   socket.on('disconnect', () => {
+    if (socket.expiryTimer) clearTimeout(socket.expiryTimer);
     logger.info(`Socket disconnected for user: ${socket.userId}`);
   });
 });
