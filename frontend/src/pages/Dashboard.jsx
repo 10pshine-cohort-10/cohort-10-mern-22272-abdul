@@ -301,7 +301,7 @@ const Dashboard = () => {
       colorLabel !== 'none'
     ) {
       const safeDraft = {
-        title: typeof title === 'string' ? title.slice(0, 200) : '',
+        title: typeof title === 'string' ? title.trim().slice(0, 200) : '',
         content: typeof content === 'string' ? DOMPurify.sanitize(content) : '',
         tags: Array.isArray(tags)
           ? tags
