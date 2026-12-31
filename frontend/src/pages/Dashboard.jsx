@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import 'react-quill-new/dist/quill.snow.css';
+import DOMPurify from 'dompurify';
 import { io } from 'socket.io-client';
 import {
   Search,
@@ -299,15 +300,37 @@ const Dashboard = () => {
       tags.length > 0 ||
       colorLabel !== 'none'
     ) {
-      localStorage.setItem(draftKey, JSON.stringify({ title, content, tags, colorLabel }));
+      const safeDraft = {
+        title: typeof title === 'string' ? title.trim().slice(0, 200) : '',
+        content: typeof content === 'string' ? DOMPurify.sanitize(content) : '',
+        tags: Array.isArray(tags)
+          ? tags
+              .filter((tag) => typeof tag === 'string')
+              .map((tag) => tag.trim().slice(0, MAX_TAG_LENGTH))
+              .filter(Boolean)
+              .slice(0, MAX_TAGS)
+          : [],
+        colorLabel: getColorOption(colorLabel).value,
+      };
+      localStorage.setItem(draftKey, JSON.stringify(safeDraft));
     } else {
       localStorage.removeItem(draftKey);
     }
   }, [title, content, tags, colorLabel, editId, draftKey]);
 
   useEffect(() => {
-    localStorage.setItem('notesViewMode', viewMode);
+    const safeMode = viewMode === 'list' ? 'list' : 'grid';
+    localStorage.setItem('notesViewMode', safeMode);
   }, [viewMode]);
+
+  useEffect(() => {
+    if (!sortOpen) return undefined;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') setSortOpen(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [sortOpen]);
 
   const openCreateEditor = () => {
     if (editId) {
@@ -888,12 +911,7 @@ const Dashboard = () => {
 
               <div className="flex items-center justify-end gap-2">
                 {!isTrashView && (
-                  <div
-                    className="relative"
-                    onKeyDown={(e) => {
-                      if (e.key === 'Escape') setSortOpen(false);
-                    }}
-                  >
+                  <div className="relative">
                     <button
                       type="button"
                       onClick={() => setSortOpen((prev) => !prev)}
@@ -915,8 +933,11 @@ const Dashboard = () => {
 
                     {sortOpen && (
                       <>
-                        <div
-                          className="fixed inset-0 z-10"
+                        <button
+                          type="button"
+                          aria-label="Close sort menu"
+                          tabIndex={-1}
+                          className="fixed inset-0 z-10 cursor-default"
                           onClick={() => setSortOpen(false)}
                         />
                         <div

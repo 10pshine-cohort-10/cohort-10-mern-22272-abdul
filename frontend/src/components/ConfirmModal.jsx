@@ -22,17 +22,21 @@ const ConfirmModal = ({
   }, [onCancel]);
 
   return createPortal(
-    <div
-      className="fixed inset-0 z-50 bg-black/45 backdrop-blur-[2px] flex items-center justify-center px-4"
-      onClick={onCancel}
-    >
+    <div className="fixed inset-0 z-50 flex items-center justify-center px-4">
+      <button
+        type="button"
+        aria-label="Close modal"
+        tabIndex={-1}
+        className="fixed inset-0 bg-black/45 backdrop-blur-[2px] cursor-default"
+        onClick={onCancel}
+      />
       <div
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="confirm-modal-title"
         tabIndex={-1}
-        className="w-full max-w-sm bg-card rounded-2xl border border-line shadow-xl p-6"
+        className="relative z-10 w-full max-w-sm bg-card rounded-2xl border border-line shadow-xl p-6"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3 mb-3">

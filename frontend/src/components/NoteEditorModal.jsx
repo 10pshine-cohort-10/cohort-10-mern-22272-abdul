@@ -46,17 +46,21 @@ const NoteEditorModal = ({
   if (!isOpen) return null;
 
   return createPortal(
-    <div
-      className="no-print fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-start sm:items-center justify-center p-0 sm:p-4 overflow-y-auto"
-      onClick={onClose}
-    >
+    <div className="no-print fixed inset-0 z-50 flex items-start sm:items-center justify-center p-0 sm:p-4 overflow-y-auto">
+      <button
+        type="button"
+        aria-label="Close editor"
+        tabIndex={-1}
+        className="fixed inset-0 bg-black/50 backdrop-blur-sm cursor-default"
+        onClick={onClose}
+      />
       <div
         ref={editorDialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="editor-title"
         tabIndex={-1}
-        className="w-full sm:max-w-2xl min-h-screen sm:min-h-0 sm:my-6 sm:max-h-[90vh] bg-card sm:rounded-2xl border border-line shadow-2xl flex flex-col overflow-hidden"
+        className="relative z-10 w-full sm:max-w-2xl min-h-screen sm:min-h-0 sm:my-6 sm:max-h-[90vh] bg-card sm:rounded-2xl border border-line shadow-2xl flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-3 px-5 sm:px-6 py-4 border-b border-line">

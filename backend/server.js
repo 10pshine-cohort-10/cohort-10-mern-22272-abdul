@@ -67,7 +67,7 @@ const scheduleSocketExpiry = (socket) => {
 
 io.on('connection', (socket) => {
   if (socket.userId) {
-    socket.join(socket.userId);
+    void socket.join(socket.userId);
     logger.info(`Socket connected for user: ${socket.userId}`);
     scheduleSocketExpiry(socket);
   }
