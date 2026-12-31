@@ -15,17 +15,21 @@ const ProfileModal = ({ user, notesCount, onClose, onLogout }) => {
   }, [onClose]);
 
   return createPortal(
-    <div
-      className="fixed inset-0 z-50 bg-black/45 backdrop-blur-[2px] flex items-center justify-center px-4"
-      onClick={onClose}
-    >
+    <div className="fixed inset-0 z-50 flex items-center justify-center px-4">
+      <button
+        type="button"
+        aria-label="Close profile"
+        tabIndex={-1}
+        className="fixed inset-0 bg-black/45 backdrop-blur-[2px] cursor-default"
+        onClick={onClose}
+      />
       <div
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="profile-modal-title"
         tabIndex={-1}
-        className="w-full max-w-md bg-card rounded-2xl border border-line shadow-xl p-6"
+        className="relative z-10 w-full max-w-md bg-card rounded-2xl border border-line shadow-xl p-6"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-line pb-4 mb-5">

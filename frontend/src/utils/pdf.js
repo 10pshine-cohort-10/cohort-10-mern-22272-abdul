@@ -543,11 +543,14 @@ const renderNote = (doc, state, note, isFirstNote) => {
 };
 
 const safeFileName = (value) => {
-  const name = String(value || 'note')
+  const cleaned = String(value || 'note')
     .trim()
-    .replace(/[^\w-]+/g, '_')
-    .replace(/^_+|_+$/g, '');
-  return name || 'note';
+    .replace(/[^\w-]+/g, '_');
+  let start = 0;
+  let end = cleaned.length;
+  while (start < end && cleaned[start] === '_') start += 1;
+  while (end > start && cleaned[end - 1] === '_') end -= 1;
+  return cleaned.slice(start, end) || 'note';
 };
 
 export const exportNotePdf = async (note) => {

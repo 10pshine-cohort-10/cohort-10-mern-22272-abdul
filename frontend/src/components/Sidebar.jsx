@@ -38,8 +38,11 @@ const Sidebar = ({
   return (
     <>
       {sidebarOpen && (
-        <div
-          className="no-print fixed inset-0 z-30 bg-black/40 lg:hidden"
+        <button
+          type="button"
+          aria-label="Close sidebar"
+          tabIndex={-1}
+          className="no-print fixed inset-0 z-30 bg-black/40 lg:hidden cursor-default"
           onClick={onCloseSidebar}
         />
       )}
